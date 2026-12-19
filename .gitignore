@@ -1,0 +1,27 @@
+# Third-party upstream sources & archives
+third_party/
+*.tar.gz
+*.tar.xz
+*.sig
+
+# Build directories & artifacts
+build/
+app/build/
+.gradle/
+.cxx/
+native/build/
+*.o
+*.a
+*.so
+*.apk
+*.aab
+local.properties
+
+# Generated engine weights & bearoff databases
+assets/engine/*.bd
+assets/engine/*.wd
+
+# OS / Editor temporary files
+.DS_Store
+*.swp
+*~

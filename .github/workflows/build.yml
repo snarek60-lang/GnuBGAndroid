@@ -1,0 +1,122 @@
+name: Build GNUbg Mobile (Host Smoke Test + Android ARM64)
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  GNUBG_VERSION: "1.08.003"
+  GNUBG_URL: "https://ftp.gnu.org/gnu/gnubg/gnubg-release-1.08.003-sources.tar.gz"
+  GNUBG_SRC_DIR: "third_party/gnubg-1.08.003"
+  ENGINE_DIR: "assets/engine"
+  ANDROID_ABI: "arm64-v8a"
+  ANDROID_PLATFORM: "android-24"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache upstream GNUbg sources
+        id: cache-src
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.GNUBG_SRC_DIR }}
+          key: gnubg-src-${{ env.GNUBG_VERSION }}
+
+      - name: Download and extract GNUbg 1.08.003 sources
+        if: steps.cache-src.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "${GNUBG_SRC_DIR}"
+          curl -fL --retry 3 "${GNUBG_URL}" -o /tmp/gnubg.tar.gz
+          tar -xzf /tmp/gnubg.tar.gz --strip-components=1 -C "${GNUBG_SRC_DIR}"
+          rm -f /tmp/gnubg.tar.gz
+
+      - name: Cache generated weights and bearoff databases
+        id: cache-engine
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ENGINE_DIR }}
+          key: gnubg-engine-${{ env.GNUBG_VERSION }}-os6-ts6x6-v1
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config \
+            libglib2.0-dev flex bison
+
+      - name: Build host tools and generate gnubg.wd + bearoff DBs
+        if: steps.cache-engine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p build/gnubg-host-tools "${ENGINE_DIR}"
+          SRC_ABS="$(pwd)/${GNUBG_SRC_DIR}"
+          OUT_ABS="$(pwd)/${ENGINE_DIR}"
+          (
+            cd build/gnubg-host-tools
+            "${SRC_ABS}/configure" \
+              --without-gtk \
+              --without-board3d \
+              --without-python \
+              --without-sqlite \
+              --disable-threads \
+              --disable-nls \
+              --enable-simd=no
+            make -C lib -j"$(nproc)"
+            make -j"$(nproc)" makeweights makebearoff
+            ./makeweights -f "${OUT_ABS}/gnubg.wd" "${SRC_ABS}/gnubg.weights"
+            ./makebearoff -o 6 -s 7999999 -f "${OUT_ABS}/gnubg_os0.bd"
+            ./makebearoff -t 6x6 -s 50000000 -f "${OUT_ABS}/gnubg_ts0.bd"
+          )
+          rm -rf build/gnubg-host-tools
+
+      - name: Verify generated engine data files
+        run: |
+          ls -lh "${ENGINE_DIR}"
+          test -s "${ENGINE_DIR}/gnubg.wd"
+          test -s "${ENGINE_DIR}/gnubg_os0.bd"
+          test -s "${ENGINE_DIR}/gnubg_ts0.bd"
+
+      - name: Build and run Linux host smoke_test
+        run: |
+          # Ensure no stray in-tree config.h shadows native/compat/config.h
+          test ! -f "${GNUBG_SRC_DIR}/config.h"
+          cmake -S native -B build/host -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGNUBG_BUILD_JNI=OFF
+          cmake --build build/host --target gnubg_core -j"$(nproc)"
+          gcc -O2 -Wall -Wextra -I native \
+            native/smoke_test.c build/host/libgnubg_core.a \
+            -lm -pthread -o build/host/smoke_test
+          ./build/host/smoke_test "${ENGINE_DIR}"
+
+      - name: Cross-compile libgnubg_mobile.so (Android NDK arm64-v8a)
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-}"
+          if [ -z "${NDK_DIR}" ] || [ ! -d "${NDK_DIR}" ]; then
+            NDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/ndk"
+            NDK_DIR="$(find "${NDK_ROOT}" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          fi
+          echo "Using Android NDK: ${NDK_DIR}"
+          test -f "${NDK_DIR}/build/cmake/android.toolchain.cmake"
+          cmake -S native -B build/android-arm64 -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="${NDK_DIR}/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="${ANDROID_ABI}" \
+            -DANDROID_PLATFORM="${ANDROID_PLATFORM}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DGNUBG_BUILD_JNI=ON
+          cmake --build build/android-arm64 --target gnubg_mobile -j"$(nproc)"
+          mkdir -p build/artifacts
+          cp build/android-arm64/libgnubg_mobile.so build/artifacts/
+          cp "${ENGINE_DIR}/gnubg.wd" "${ENGINE_DIR}/gnubg_os0.bd" "${ENGINE_DIR}/gnubg_ts0.bd" build/artifacts/
+          ls -lh build/artifacts
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gnubg-arm64-engine
+          path: build/artifacts/
+          if-no-files-found: error
