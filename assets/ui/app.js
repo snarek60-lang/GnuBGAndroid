@@ -65,9 +65,17 @@
       if (state.game_over) { busy = false; render(); showGameOver(); return; }
       await refreshEval(myGen, 0); if (myGen !== gen) return;
       if (isAiTurn()) { await runAiTurn(myGen); return; }
-      setStatus(isAiMode() ? "Ваш ход (чёрные). Бросьте кости." : ("Ход " + (state.turn === 0 ? "белых" : "чёрных") + ". Бросьте кости."));
+      await autoRoll(myGen); return;
     } catch (e) { anim.releaseBoard(); if (myGen === gen) setStatus("Ошибка хода: " + e.message); }
     busy = false; render();
+  }
+  async function autoRoll(myGen) {
+    busy = true; setStatus(isAiMode() ? "Ваш ход — бросаем кости..." : ("Ход " + (state.turn === 0 ? "белых" : "чёрных") + " — бросаем...")); render();
+    await wait(300);
+    if (myGen !== gen || !ready || !state || state.game_over || state.dice[0] > 0 || isAiTurn()) {
+      if (myGen === gen) { busy = false; render(); } return;
+    }
+    await performRoll(myGen);
   }
   async function runAiTurn(myGen) {
     busy = true; session = null; hintMove = null;
@@ -105,13 +113,12 @@
       state = await bridge.getState(); if (myGen !== gen) return;
       await refreshEval(myGen, 0); if (myGen !== gen) return;
       if (isAiTurn()) { await runAiTurn(myGen); return; }
-      setStatus("Бросьте кости для начала.");
+      await autoRoll(myGen); return;
     } catch (e) { if (myGen === gen) setStatus("Ошибка: " + e.message); }
     busy = false; render();
   }
-  async function onRoll() {
-    if (busy || !ready || !state || state.game_over || state.dice[0] > 0 || isAiTurn()) return;
-    var myGen = gen; busy = true; hintMove = null; render();
+  async function performRoll(myGen) {
+    busy = true; hintMove = null; render();
     try {
       await bridge.rollDice(0, 0); if (myGen !== gen) return;
       state = await bridge.getState(); if (myGen !== gen) return;
@@ -125,6 +132,10 @@
       autoSelectBar(); setStatus("Кубики " + state.dice[0] + "-" + state.dice[1] + ". Сделайте ход.");
     } catch (e) { if (myGen === gen) setStatus("Ошибка броска: " + e.message); }
     busy = false; render();
+  }
+  async function onRoll() {
+    if (busy || !ready || !state || state.game_over || state.dice[0] > 0 || isAiTurn()) return;
+    await performRoll(gen);
   }
   async function onHint() {
     if (busy || !ready || !state || state.game_over || state.dice[0] < 1 || isAiTurn()) return;
