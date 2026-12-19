@@ -17,10 +17,8 @@
 
 extern void gnubg_init_builtin_met(void);
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
-static gnubg_session_t g_s;
-static randctx g_rng;
+static gnubg_session_t g_s; static randctx g_rng;
 #define UNLOCK_RET(val) do { pthread_mutex_unlock(&g_mu); return (val); } while (0)
-
 static int roll_die_unbiased(void) {
     const ub4 limit = 0xFFFFFFFFu - (0xFFFFFFFFu % 6u);
     ub4 r;
@@ -36,16 +34,20 @@ static void reset_game_locked(int match_len, int use_cube, int jacoby, int crawf
     g_s.cube = 1; g_s.cube_owner = -1;
     g_s.use_cube = use_cube ? 1 : 0; g_s.jacoby = jacoby ? 1 : 0; g_s.crawford = crawford ? 1 : 0;
 }
-
+static movefilter (*pick_filter(int plies))[MAX_FILTER_PLIES] {
+    /* GNUbg eval.c: [2]=NORMAL (2-ply WC), [3]=LARGE (3/4-ply GM/Supremo) */
+    return aaamfMoveFilterSettings[plies >= 3 ? 3 : 2];
+}
 static int setup_eval_locked(int n_plies, cubeinfo *ci, evalcontext *ec) {
-    int plies = (n_plies < 0) ? 0 : (n_plies > 3 ? 3 : n_plies);
+    int plies = (n_plies < 0) ? 0 : (n_plies > 4 ? 4 : n_plies);
     if (SetCubeInfo(ci, g_s.use_cube ? g_s.cube : 1, g_s.use_cube ? g_s.cube_owner : -1,
                     g_s.turn, g_s.match_len, g_s.score, g_s.crawford, g_s.jacoby, 0, VARIATION_STANDARD) != 0)
         SetCubeInfoMoney(ci, 1, -1, g_s.turn, g_s.jacoby, 0, VARIATION_STANDARD);
     *ec = ecBasic;
     ec->fCubeful = g_s.use_cube ? 1u : 0u;
     ec->nPlies = (unsigned int)plies;
-    ec->fUsePrune = 1u; ec->fDeterministic = 1u; ec->rNoise = 0.0f;
+    ec->fUsePrune = (plies >= 1) ? 1u : 0u;
+    ec->fDeterministic = 1u; ec->rNoise = 0.0f;
     return plies;
 }
 
@@ -63,7 +65,8 @@ int gnubg_init(const char *data_dir) {
     EvalInitialise(has_wt ? wt_path : NULL, has_wd ? wd_path : NULL, FALSE, NULL);
     g_free(wd_path); g_free(wt_path);
     if (!cEval.entries) CacheCreate(&cEval, 1u << CACHE_SIZE_DEFAULT);
-    if (!cpEval.entries) CacheCreate(&cpEval, 1u << 16);
+    if (EvalCacheResize(1u << 20) < 0 && !cEval.entries) EvalCacheResize(1u << CACHE_SIZE_DEFAULT);
+    if (!cpEval.entries) CacheCreate(&cpEval, 0x1 << 16);
     MT_InitThreads();
     gnubg_init_builtin_met();
     struct timespec ts = {0, 0};
@@ -153,19 +156,16 @@ int gnubg_best_move(int n_plies, char *out_json, int out_cap) {
     int plies = setup_eval_locked(n_plies, &ci, &ec);
     movelist ml = {0};
     if (FindnSaveBestMoves(&ml, g_s.dice[0], g_s.dice[1], (ConstTanBoard)g_s.board,
-                           NULL, 0.0f, &ci, &ec, defaultFilters) < 0) {
+                           NULL, 0.0f, &ci, &ec, pick_filter(plies)) < 0) {
         g_free(ml.amMoves); UNLOCK_RET(-1);
     }
     int rc = gnubg_json_write_best(&g_s, plies, &ml, out_json, out_cap);
-    g_free(ml.amMoves);
-    UNLOCK_RET(rc);
+    g_free(ml.amMoves); UNLOCK_RET(rc);
 }
-
 int gnubg_get_state(char *out_json, int out_cap) {
     pthread_mutex_lock(&g_mu);
     UNLOCK_RET(gnubg_json_write_state(&g_s, out_json, out_cap));
 }
-
 void gnubg_shutdown(void) {
     pthread_mutex_lock(&g_mu);
     if (g_s.initialized) {

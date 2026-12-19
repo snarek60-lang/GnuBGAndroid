@@ -40,19 +40,22 @@
         <button id="btn-hint" class="accent" type="button" disabled>Подсказка</button>
         <button id="btn-new" class="full" type="button">Новая игра</button>
       </div>
-      <div class="setting-row">
+      <div class="setting-col">
         <select id="sel-ply" aria-label="Глубина ИИ">
-          <option value="0">0-ply</option>
-          <option value="1" selected>1-ply</option>
-          <option value="2">2-ply</option>
+          <option value="0">0-ply (Клуб)</option>
+          <option value="1">1-ply (Эксперт)</option>
+          <option value="2" selected>2-ply (World Class)</option>
+          <option value="3">3-ply (Grandmaster)</option>
+          <option value="4">4-ply (Максимум / Supremo)</option>
         </select>
         <select id="sel-mode" aria-label="Режим игры">
           <option value="ai" selected>Против ИИ</option>
-          <option value="pvp">2 игрока</option>
+          <option value="pvp">Два игрока</option>
         </select>
       </div>
     </aside>
   </div>
+  <script src="audio.js"></script>
   <script src="bridge.js"></script>
   <script src="board_tex.js"></script>
   <script src="anim.js"></script>

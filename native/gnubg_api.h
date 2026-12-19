@@ -66,7 +66,7 @@ int gnubg_get_legal_moves(char *out_json, int out_cap);
 int gnubg_make_move(const int moves[8]);
 
 /*
- * Evaluate the current board position at depth n_plies (clamped to 0..3).
+ * Evaluate the current board position at depth n_plies (clamped to 0..4).
  * Writes JSON {"turn", "plies", "win", "win_gammon", "win_bg", "lose_gammon", "lose_bg",
  *              "cubeless_equity", "cubeful_equity"}.
  * Returns 0 on success, -1 on error / buffer overflow.
@@ -74,7 +74,7 @@ int gnubg_make_move(const int moves[8]);
 int gnubg_evaluate_position(int n_plies, char *out_json, int out_cap);
 
 /*
- * Find the best legal move for the current board and rolled dice at n_plies (0..3)
+ * Find the best legal move for the current board and rolled dice at n_plies (0..4)
  * without mutating the current board state.
  * Writes JSON {"count", "move":[8 ints], "equity", "win", "win_gammon", "win_bg",
  *              "lose_gammon", "lose_bg"}.

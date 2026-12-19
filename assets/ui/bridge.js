@@ -78,14 +78,16 @@
       return invoke("makeMove", function (n, id) { n.makeMove(id, payload); });
     },
     evaluatePosition: function (nPlies) {
+      var p = nPlies || 0;
       return invoke("evaluatePosition", function (n, id) {
-        n.evaluatePosition(id, nPlies || 0);
-      }, 25000);
+        n.evaluatePosition(id, p);
+      }, p >= 4 ? 60000 : (p >= 3 ? 40000 : 25000));
     },
     bestMove: function (nPlies) {
+      var p = nPlies || 0;
       return invoke("bestMove", function (n, id) {
-        n.bestMove(id, nPlies || 0);
-      }, 30000);
+        n.bestMove(id, p);
+      }, p >= 4 ? 120000 : (p >= 3 ? 60000 : 30000));
     },
     getState: function () {
       return invoke("getState", function (n, id) { n.getState(id); });
