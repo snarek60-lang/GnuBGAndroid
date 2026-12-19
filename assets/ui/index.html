@@ -23,11 +23,13 @@
     </div>
     <aside id="side">
       <div class="card">
-        <div class="title-row">
-          <span>GNU Backgammon</span>
-          <span id="turn-badge">—</span>
-        </div>
+        <div class="title-row"><span>GNU Backgammon</span></div>
+        <div id="turn-pill"><span id="turn-dot"></span><span id="turn-badge">—</span></div>
         <div id="status-text">Загрузка движка...</div>
+      </div>
+      <div id="ai-log-card" class="card">
+        <div class="log-lbl">Последний ход ИИ</div>
+        <div id="ai-log">—</div>
       </div>
       <div class="card">
         <div id="eval-text">Eq: —<br />Win: — | G: — | BG: —</div>
@@ -52,6 +54,8 @@
     </aside>
   </div>
   <script src="bridge.js"></script>
+  <script src="board_tex.js"></script>
+  <script src="anim.js"></script>
   <script src="board_render.js"></script>
   <script src="game_state.js"></script>
   <script src="app.js"></script>

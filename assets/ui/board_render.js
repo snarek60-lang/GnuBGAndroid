@@ -1,218 +1,146 @@
 (function () {
   "use strict";
-  var UI = (window.GnuUI = window.GnuUI || {});
-  var layout = null;
-
-  function toVis(pt, turn) { return turn === 0 ? pt : 23 - pt; }
+  var UI = (window.GnuUI = window.GnuUI || {}), layout = null;
+  // FIXED 1–24 layout from Player 0 (White, bottom) perspective at all times
+  function toVis(pt, player) { return player === 0 ? pt : 23 - pt; }
   function fromVis(slot, turn) { return turn === 0 ? slot : 23 - slot; }
 
   function computeLayout(w, h) {
-    var frame = Math.max(8, Math.round(Math.min(w, h) * 0.032));
-    var numH = Math.max(14, Math.round(h * 0.052));
+    var frame = Math.max(9, Math.round(Math.min(w, h) * 0.032)), numH = Math.max(14, Math.round(h * 0.052));
     var innerW = w - frame * 2, innerH = h - frame * 2 - numH * 2;
-    var barW = innerW * 0.068, trayW = innerW * 0.088;
-    var ptW = (innerW - barW - trayW) / 12;
-    var topY = frame + numH, botY = topY + innerH;
-    var triH = innerH * 0.43;
-    var r = Math.min(ptW * 0.45, triH / 5.4);
+    var barW = innerW * 0.068, trayW = innerW * 0.088, ptW = (innerW - barW - trayW) / 12;
+    var topY = frame + numH, botY = topY + innerH, triH = innerH * 0.43, r = Math.min(ptW * 0.44, triH / 5.35);
     var leftX = frame, barX = leftX + ptW * 6, rightX = barX + barW, trayX = rightX + ptW * 6 + 3;
-    return { w: w, h: h, frame: frame, numH: numH, innerW: innerW, innerH: innerH,
-      barW: barW, trayW: trayW - 3, ptW: ptW, topY: topY, botY: botY, midY: (topY + botY) * 0.5,
-      triH: triH, r: r, leftX: leftX, barX: barX, rightX: rightX, trayX: trayX };
+    return { w: w, h: h, frame: frame, numH: numH, innerW: innerW, innerH: innerH, barW: barW, trayW: trayW - 3,
+      ptW: ptW, topY: topY, botY: botY, midY: (topY + botY) * 0.5, triH: triH, r: r, leftX: leftX, barX: barX, rightX: rightX, trayX: trayX };
   }
-
   function slotGeom(L, slot) {
-    var isTop = slot >= 12;
-    var col = isTop ? slot - 12 : 11 - slot;
+    var isTop = slot >= 12, col = isTop ? slot - 12 : 11 - slot;
     var x = col < 6 ? L.leftX + col * L.ptW : L.rightX + (col - 6) * L.ptW;
     return { x: x, cx: x + L.ptW * 0.5, isTop: isTop, yBase: isTop ? L.topY : L.botY, dir: isTop ? 1 : -1 };
   }
-
-  function drawChecker(ctx, cx, cy, r, player, countLabel) {
-    var g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
-    if (player === 0) {
-      g.addColorStop(0, "#fffbf0"); g.addColorStop(0.75, "#e2d6bc"); g.addColorStop(1, "#aa9b7f");
-    } else {
-      g.addColorStop(0, "#5c6460"); g.addColorStop(0.65, "#232a27"); g.addColorStop(1, "#0d1210");
-    }
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = Math.max(1.2, r * 0.09);
-    ctx.strokeStyle = player === 0 ? "#85765c" : "#080b0a"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
-    ctx.lineWidth = 1; ctx.strokeStyle = player === 0 ? "rgba(120,100,70,0.35)" : "rgba(255,255,255,0.16)"; ctx.stroke();
-    if (countLabel) {
-      ctx.fillStyle = player === 0 ? "#201a12" : "#f2f5f3";
-      ctx.font = "700 " + Math.round(r * 0.95) + "px system-ui,sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(countLabel), cx, cy + 0.5);
-    }
+  function stackStep(L, cnt) { return Math.min(L.r * 1.94, (L.triH - L.r) / Math.max(4, Math.min(cnt, 5) - 1 || 1)); }
+  function anchor(L, pt, player, p0, p1) {
+    if (pt === 24) return { x: L.barX + L.barW * 0.5, y: player === 0 ? L.topY + L.innerH * 0.24 : L.botY - L.innerH * 0.24 };
+    if (pt < 0) return { x: L.trayX + L.trayW * 0.5, y: player === 0 ? L.botY - L.innerH * 0.2 : L.topY + L.innerH * 0.2 };
+    var slot = toVis(pt, player), g = slotGeom(L, slot), cnt = p0 && p1 ? (player === 0 ? p0[slot] : p1[23 - slot]) : 1;
+    var idx = Math.max(0, Math.min(cnt, 5) - 1), st = stackStep(L, Math.max(1, cnt));
+    return { x: g.cx, y: g.yBase + g.dir * (L.r + 3 + idx * st) };
   }
-
-  function drawDie(ctx, x, y, s, val, player, dimmed) {
-    ctx.save(); ctx.globalAlpha = dimmed ? 0.38 : 1;
-    ctx.fillStyle = player === 0 ? "#f4eee0" : "#222926";
-    ctx.strokeStyle = player === 0 ? "#9c8d71" : "#6c7e76"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(x, y, s, s, s * 0.2); ctx.fill(); ctx.stroke();
-    var p = { 1:[[.5,.5]], 2:[[.26,.26],[.74,.74]], 3:[[.26,.26],[.5,.5],[.74,.74]],
-      4:[[.26,.26],[.74,.26],[.26,.74],[.74,.74]], 5:[[.26,.26],[.74,.26],[.5,.5],[.26,.74],[.74,.74]],
-      6:[[.26,.22],[.74,.22],[.26,.5],[.74,.5],[.26,.78],[.74,.78]] }[val] || [];
-    ctx.fillStyle = player === 0 ? "#181d1a" : "#f2ede2";
-    for (var i = 0; i < p.length; i++) {
-      ctx.beginPath(); ctx.arc(x + p[i][0] * s, y + p[i][1] * s, s * 0.095, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function pointAnchor(L, pt, turn) {
-    if (pt === 24) return { x: L.barX + L.barW * 0.5, y: turn === 0 ? L.topY + L.innerH * 0.24 : L.botY - L.innerH * 0.24 };
-    if (pt < 0) return { x: L.trayX + L.trayW * 0.5, y: turn === 0 ? L.botY - L.innerH * 0.22 : L.topY + L.innerH * 0.22 };
-    var g = slotGeom(L, toVis(pt, turn));
-    return { x: g.cx, y: g.yBase + g.dir * (L.triH * 0.52) };
-  }
-
-  function drawArrow(ctx, a, b) {
-    var ang = Math.atan2(b.y - a.y, b.x - a.x), head = 11;
-    ctx.save(); ctx.strokeStyle = "#ffd966"; ctx.fillStyle = "#ffd966";
-    ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.globalAlpha = 0.92;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(b.x, b.y);
-    ctx.lineTo(b.x - head * Math.cos(ang - 0.5), b.y - head * Math.sin(ang - 0.5));
-    ctx.lineTo(b.x - head * Math.cos(ang + 0.5), b.y - head * Math.sin(ang + 0.5));
+  function drawArrow(ctx, a, b, color, width, alpha, dashed) {
+    var ang = Math.atan2(b.y - a.y, b.x - a.x), head = width * 2.5 + 3;
+    ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.globalAlpha = alpha;
+    if (dashed) ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - Math.cos(ang) * 4, b.y - Math.sin(ang) * 4); ctx.stroke();
+    ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - head * Math.cos(ang - 0.52), b.y - head * Math.sin(ang - 0.52));
+    ctx.lineTo(b.x - head * Math.cos(ang + 0.52), b.y - head * Math.sin(ang + 0.52));
     ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  function drawRing(ctx, x, y, r, color, lw) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke();
   }
 
   function render(canvas, state, session, hintMove) {
-    var rect = canvas.getBoundingClientRect();
-    if (rect.width < 40 || rect.height < 40) return;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    var cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
+    var rect = canvas.getBoundingClientRect(); if (rect.width < 40 || rect.height < 40) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
-    var ctx = canvas.getContext("2d");
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var L = (layout = computeLayout(rect.width, rect.height));
-    ctx.fillStyle = "#4b3322"; ctx.fillRect(0, 0, L.w, L.h);
-    ctx.fillStyle = "#174b37";
-    ctx.fillRect(L.leftX, L.topY, L.ptW * 6, L.innerH);
-    ctx.fillRect(L.rightX, L.topY, L.ptW * 6, L.innerH);
-    ctx.fillStyle = "#3c281a"; ctx.fillRect(L.barX, L.topY, L.barW, L.innerH);
-    ctx.fillStyle = "#11281f"; ctx.fillRect(L.trayX, L.topY, L.trayW, L.innerH);
-
+    var ctx = canvas.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var L = (layout = computeLayout(rect.width, rect.height)), tex = UI.tex;
+    var af = UI.anim ? UI.anim.getFrame() : { board: null, flights: [], stepHl: null, diceAnim: null, trails: [] };
+    ctx.drawImage(tex.buildBackground(L, dpr), 0, 0, L.w, L.h);
     if (!state) return;
+
     var turn = state.turn;
-    var p0 = session ? (turn === 0 ? session.active : session.opp) : state.player0;
-    var p1 = session ? (turn === 1 ? session.active : session.opp) : state.player1;
-    var off = session ? session.off : state.borne_off;
-    var sources = session ? session.getSources() : [];
-    var targets = session && session.selected !== null ? session.getTargetsFrom(session.selected) : [];
+    var p0 = af.board ? af.board.p0 : (session ? (turn === 0 ? session.active : session.opp) : state.player0);
+    var p1 = af.board ? af.board.p1 : (session ? (turn === 1 ? session.active : session.opp) : state.player1);
+    var off = af.board ? af.board.off : (session ? session.off : state.borne_off);
+    var sources = session && !af.board ? session.getSources() : [];
+    var targets = session && !af.board && session.selected !== null ? session.getTargetsFrom(session.selected) : [];
 
-    for (var slot = 0; slot < 24; slot++) {
-      var g = slotGeom(L, slot);
-      ctx.beginPath(); ctx.moveTo(g.x + 1, g.yBase);
-      ctx.lineTo(g.cx, g.yBase + g.dir * L.triH); ctx.lineTo(g.x + L.ptW - 1, g.yBase);
-      ctx.closePath(); ctx.fillStyle = (slot % 2 === 0) ? "#dfd3b8" : "#7b2e28"; ctx.fill();
-      var num = fromVis(slot, turn) + 1;
-      ctx.fillStyle = "#e6dcc7"; ctx.font = "600 " + Math.max(9, Math.round(L.numH * 0.62)) + "px system-ui,sans-serif";
-      ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(num), g.cx, g.isTop ? L.frame + L.numH * 0.5 : L.botY + L.numH * 0.5);
-    }
-
-    for (var sIdx = 0; sIdx < 24; sIdx++) {
-      var n0 = p0[sIdx], n1 = p1[23 - sIdx];
-      var pl = n0 > 0 ? 0 : (n1 > 0 ? 1 : -1), cnt = pl === 0 ? n0 : (pl === 1 ? n1 : 0);
-      if (cnt <= 0) continue;
-      var gm = slotGeom(L, sIdx), step = Math.min(L.r * 1.98, (L.triH - L.r) / Math.max(4, Math.min(cnt, 5) - 1 || 1));
-      var drawn = Math.min(cnt, 5);
-      for (var c = 0; c < drawn; c++) {
-        drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 2 + c * step), L.r, pl, c === drawn - 1 && cnt > 5 ? cnt : 0);
-      }
-      var actPt = fromVis(sIdx, turn);
-      if (pl === turn && session && session.selected === actPt) {
-        ctx.beginPath(); ctx.arc(gm.cx, gm.yBase + gm.dir * (L.r + 2 + (drawn - 1) * step), L.r + 2, 0, Math.PI * 2);
-        ctx.lineWidth = 3; ctx.strokeStyle = "#ffd966"; ctx.stroke();
-      } else if (pl === turn && sources.indexOf(actPt) >= 0 && session && session.selected === null) {
-        ctx.beginPath(); ctx.arc(gm.cx, gm.yBase + gm.dir * (L.r + 2 + (drawn - 1) * step), L.r + 1.5, 0, Math.PI * 2);
-        ctx.lineWidth = 2; ctx.strokeStyle = "rgba(118,220,160,0.75)"; ctx.stroke();
-      }
-    }
-
-    if (p0[24] > 0) {
-      drawChecker(ctx, L.barX + L.barW * 0.5, L.topY + L.innerH * 0.24, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0);
-      if (turn === 0 && session && session.selected === 24) {
-        ctx.beginPath(); ctx.arc(L.barX + L.barW * 0.5, L.topY + L.innerH * 0.24, L.r * 0.9 + 2.5, 0, Math.PI * 2);
-        ctx.lineWidth = 3; ctx.strokeStyle = "#ffd966"; ctx.stroke();
-      }
-    }
-    if (p1[24] > 0) {
-      drawChecker(ctx, L.barX + L.barW * 0.5, L.botY - L.innerH * 0.24, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0);
-      if (turn === 1 && session && session.selected === 24) {
-        ctx.beginPath(); ctx.arc(L.barX + L.barW * 0.5, L.botY - L.innerH * 0.24, L.r * 0.9 + 2.5, 0, Math.PI * 2);
-        ctx.lineWidth = 3; ctx.strokeStyle = "#ffd966"; ctx.stroke();
-      }
-    }
-
-    ctx.fillStyle = "#e6dcc7"; ctx.font = "700 " + Math.max(10, Math.round(L.trayW * 0.3)) + "px ui-monospace,monospace";
-    ctx.textAlign = "center"; ctx.fillText("B:" + off[1], L.trayX + L.trayW * 0.5, L.topY + 14);
-    ctx.fillText("W:" + off[0], L.trayX + L.trayW * 0.5, L.botY - 14);
-    ctx.fillStyle = "#8fd9ad"; ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
-    ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY + 14);
-
-    if (targets.length > 0) {
-      ctx.save();
-      for (var ti = 0; ti < targets.length; ti++) {
-        var tgt = targets[ti];
-        if (tgt < 0) {
-          var ty = turn === 0 ? L.midY + 28 : L.topY + 24;
-          ctx.fillStyle = "rgba(118,220,160,0.28)"; ctx.strokeStyle = "#76dca0"; ctx.lineWidth = 2.5;
-          ctx.fillRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.34);
-          ctx.strokeRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.34);
-        } else {
-          var tg = slotGeom(L, toVis(tgt, turn));
-          ctx.beginPath(); ctx.arc(tg.cx, tg.yBase + tg.dir * (L.triH * 0.55), L.r * 0.48, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(118,220,160,0.88)"; ctx.fill();
-        }
-      }
+    if (af.stepHl) {
+      var sa = anchor(L, af.stepHl.fromPt, af.stepHl.player), ta = anchor(L, af.stepHl.toPt, af.stepHl.player);
+      ctx.save(); ctx.globalAlpha = 0.28;
+      ctx.fillStyle = "#ffd966"; ctx.beginPath(); ctx.arc(sa.x, sa.y, L.r * 1.15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#68d39b"; ctx.beginPath(); ctx.arc(ta.x, ta.y, L.r * 1.25, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
+    for (var sIdx = 0; sIdx < 24; sIdx++) {
+      var n0 = p0[sIdx], n1 = p1[23 - sIdx], pl = n0 > 0 ? 0 : (n1 > 0 ? 1 : -1), cnt = pl === 0 ? n0 : (pl === 1 ? n1 : 0);
+      if (cnt <= 0) continue;
+      var gm = slotGeom(L, sIdx), step = stackStep(L, cnt), drawn = Math.min(cnt, 5);
+      for (var c = 0; c < drawn; c++) tex.drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 3 + c * step), L.r, pl, c === drawn - 1 && cnt > 5 ? cnt : 0, 0);
+      var actPt = fromVis(sIdx, turn), topY = gm.yBase + gm.dir * (L.r + 3 + (drawn - 1) * step);
+      if (pl === turn && session && !af.board && session.selected === actPt) drawRing(ctx, gm.cx, topY, L.r + 2.5, "#ffd966", 3);
+      else if (pl === turn && sources.indexOf(actPt) >= 0 && session && session.selected === null) drawRing(ctx, gm.cx, topY, L.r + 1.8, "rgba(104,211,155,0.82)", 2.2);
+    }
+    if (p0[24] > 0) {
+      var by0 = L.topY + L.innerH * 0.24;
+      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0, 0);
+      if (turn === 0 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9 + 2.5, "#ffd966", 3);
+    }
+    if (p1[24] > 0) {
+      var by1 = L.botY - L.innerH * 0.24;
+      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0, 0);
+      if (turn === 1 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9 + 2.5, "#ffd966", 3);
+    }
+    ctx.fillStyle = "#e8dac0"; ctx.font = "700 " + Math.max(10, Math.round(L.trayW * 0.28)) + "px ui-monospace,monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Ч:" + off[1], L.trayX + L.trayW * 0.5, L.topY + 14);
+    ctx.fillText("Б:" + off[0], L.trayX + L.trayW * 0.5, L.botY - 14);
+    ctx.fillStyle = "#68d39b";
+    ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
+    ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY + 12);
 
-    if (state.dice && state.dice[0] > 0) {
-      var ds = Math.min(L.ptW * 0.85, L.innerH * 0.145), dy = L.midY - ds * 0.5;
-      var dx = (turn === 0 ? L.rightX + L.ptW * 1.9 : L.leftX + L.ptW * 1.9);
-      var rem = session ? session.remDice.slice() : [state.dice[0], state.dice[1]];
-      for (var di = 0; di < 2; di++) {
-        var dv = state.dice[di], rIdx = rem.indexOf(dv);
-        var used = session ? rIdx < 0 : false;
-        if (rIdx >= 0) rem.splice(rIdx, 1);
-        drawDie(ctx, dx + di * (ds + 8), dy, ds, dv, turn, used);
+    for (var ti = 0; ti < targets.length; ti++) {
+      var tgt = targets[ti];
+      if (tgt < 0) {
+        var ty = turn === 0 ? L.midY + 26 : L.topY + 24;
+        ctx.fillStyle = "rgba(104,211,155,0.28)"; ctx.strokeStyle = "#68d39b"; ctx.lineWidth = 2.4;
+        ctx.fillRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.34); ctx.strokeRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.34);
+      } else {
+        var tg = slotGeom(L, toVis(tgt, turn));
+        ctx.beginPath(); ctx.arc(tg.cx, tg.yBase + tg.dir * (L.triH * 0.55), L.r * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(104,211,155,0.88)"; ctx.fill(); drawRing(ctx, tg.cx, tg.yBase + tg.dir * (L.triH * 0.55), L.r * 0.52, "#e8fff2", 1.3);
       }
     }
-
-    var cubeSz = Math.min(L.barW * 0.72, L.innerH * 0.1);
-    ctx.fillStyle = "#efe9d8"; ctx.strokeStyle = "#5c4d3a"; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.roundRect(L.barX + (L.barW - cubeSz) * 0.5, L.midY - cubeSz * 0.5, cubeSz, cubeSz, 4);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = "#181d1a"; ctx.font = "800 " + Math.round(cubeSz * 0.52) + "px system-ui,sans-serif";
-    ctx.fillText(String(state.cube || 1), L.barX + L.barW * 0.5, L.midY + 1);
-
-    if (hintMove && hintMove[0] >= 0) {
-      for (var hi = 0; hi < 8 && hintMove[hi] >= 0; hi += 2) {
-        drawArrow(ctx, pointAnchor(L, hintMove[hi], turn), pointAnchor(L, hintMove[hi + 1], turn));
+    if (af.trails && af.trails.length > 0) {
+      for (var tr = 0; tr < af.trails.length; tr++) {
+        var it = af.trails[tr], cur = af.stepHl && tr === af.trails.length - 1;
+        drawArrow(ctx, anchor(L, it.fromPt, it.player), anchor(L, it.toPt, it.player),
+          cur ? "#ffd966" : "#f0c978", cur ? 3.8 : 2.6, cur ? 0.92 : 0.44, !cur);
       }
+    }
+    if (hintMove && hintMove[0] >= 0) {
+      for (var hi = 0; hi < 8 && hintMove[hi] >= 0; hi += 2)
+        drawArrow(ctx, anchor(L, hintMove[hi], turn), anchor(L, hintMove[hi + 1], turn), "#ffd966", 4, 0.92, false);
+    }
+    var dObj = af.diceAnim, dVals = dObj ? dObj.vals : state.dice, dPl = dObj ? dObj.player : turn;
+    if (dVals && dVals[0] > 0) {
+      var ds = Math.min(L.ptW * 0.86, L.innerH * 0.145), dy = L.midY - ds * 0.5 + (dObj ? dObj.yOff : 0);
+      var dx = dPl === 0 ? L.rightX + L.ptW * 1.9 : L.leftX + L.ptW * 1.9;
+      var rem = session && !dObj ? session.remDice.slice() : [dVals[0], dVals[1]];
+      for (var di = 0; di < 2; di++) {
+        var dv = dVals[di], rIdx = rem.indexOf(dv), used = session && !dObj ? rIdx < 0 : false;
+        if (rIdx >= 0) rem.splice(rIdx, 1);
+        tex.drawDie(ctx, dx + di * (ds + 9), dy, ds, dv, dPl, used, dObj ? (di === 0 ? dObj.rot0 : dObj.rot1) : 0, dObj ? dObj.scale : 1);
+      }
+    }
+    tex.drawCube(ctx, L.barX + L.barW * 0.5, L.midY, Math.min(L.barW * 0.72, L.innerH * 0.105), state.cube || 1);
+    for (var fi = 0; fi < af.flights.length; fi++) {
+      var fl = af.flights[fi], a0 = anchor(L, fl.fromPt, fl.player, p0, p1), a1 = anchor(L, fl.toPt, fl.player, p0, p1);
+      var arc = Math.sin(fl.t * Math.PI), liftH = Math.min(L.innerH * 0.12, 34) * (fl.arc || 1);
+      tex.drawChecker(ctx, a0.x + (a1.x - a0.x) * fl.t, a0.y + (a1.y - a0.y) * fl.t - arc * liftH, L.r, fl.player, 0, arc);
     }
   }
-
   function hitTest(canvas, clientX, clientY, state) {
     if (!layout || !state) return null;
     var r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top, L = layout;
     if (x >= L.trayX && x <= L.trayX + L.trayW && y >= L.topY && y <= L.botY) return -1;
     if (x >= L.barX && x <= L.barX + L.barW && y >= L.topY && y <= L.botY) return 24;
-    var col = -1;
-    if (x >= L.leftX && x < L.barX) col = Math.floor((x - L.leftX) / L.ptW);
-    else if (x >= L.rightX && x < L.rightX + L.ptW * 6) col = 6 + Math.floor((x - L.rightX) / L.ptW);
+    var col = x >= L.leftX && x < L.barX ? Math.floor((x - L.leftX) / L.ptW) : (x >= L.rightX && x < L.rightX + L.ptW * 6 ? 6 + Math.floor((x - L.rightX) / L.ptW) : -1);
     if (col < 0 || col > 11 || y < L.topY || y > L.botY) return null;
-    var slot = y < L.midY ? 12 + col : 11 - col;
-    return fromVis(slot, state.turn);
+    return fromVis(y < L.midY ? 12 + col : 11 - col, state.turn);
   }
-
   UI.board = { render: render, hitTest: hitTest };
 })();
