@@ -44,7 +44,7 @@
     var p1 = af.board ? af.board.p1 : (session ? (turn === 1 ? session.active : session.opp) : state.player1);
     var off = af.board ? af.board.off : (session ? session.off : state.borne_off);
     var sources = session && !af.board ? session.getSources() : [];
-    var targets = session && !af.board && session.selected !== null ? session.getTargetsFrom(session.selected) : [];
+    var targets = session && !af.board && session.selected !== null ? session.getTargetsInfoFrom(session.selected) : [];
 
     // Subtle glowing circle on active flying step's source & target
     if (af.stepHl) {
@@ -89,17 +89,29 @@
     ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
     ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY + 11);
 
-    // Legal targets (including LEFT bear-off tray highlight)
+    // Legal targets (single & combined 2/3/4-die chains + LEFT bear-off tray)
     for (var ti = 0; ti < targets.length; ti++) {
-      var tgt = targets[ti];
+      var info = targets[ti], tgt = info.to, multi = info.steps.length > 1;
       if (tgt < 0) {
-        var ty = turn === 0 ? L.topY + 22 : L.midY + 24;
-        ctx.fillStyle = "rgba(56,161,105,0.28)"; ctx.strokeStyle = "#48bb78"; ctx.lineWidth = 2.4;
-        ctx.fillRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.36); ctx.strokeRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.36);
+        var ty = turn === 0 ? L.topY + 22 : L.midY + 24, th = L.innerH * 0.36;
+        ctx.fillStyle = multi ? "rgba(212,155,47,0.28)" : "rgba(56,161,105,0.28)";
+        ctx.strokeStyle = multi ? "#e0a93e" : "#48bb78"; ctx.lineWidth = 2.4;
+        ctx.fillRect(L.trayX + 2, ty, L.trayW - 4, th); ctx.strokeRect(L.trayX + 2, ty, L.trayW - 4, th);
+        if (multi) {
+          ctx.strokeStyle = "rgba(255,244,210,0.85)"; ctx.lineWidth = 1.1; ctx.strokeRect(L.trayX + 5, ty + 3, L.trayW - 10, th - 6);
+          ctx.fillStyle = "#fff6de"; ctx.font = "800 " + Math.max(10, Math.round(L.trayW * 0.3)) + "px system-ui,sans-serif";
+          ctx.fillText("×" + info.steps.length, L.trayX + L.trayW * 0.5, ty + th * 0.5);
+        }
       } else {
-        var tg = tex.slotGeom(L, toVis(tgt, turn));
-        ctx.beginPath(); ctx.arc(tg.cx, tg.yBase + tg.dir * (L.triH * 0.55), L.r * 0.44, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(42,138,87,0.88)"; ctx.fill(); drawRing(ctx, tg.cx, tg.yBase + tg.dir * (L.triH * 0.55), L.r * 0.51, "#f4fff8", 1.4);
+        var tg = tex.slotGeom(L, toVis(tgt, turn)), cy = tg.yBase + tg.dir * (L.triH * 0.55);
+        ctx.beginPath(); ctx.arc(tg.cx, cy, L.r * (multi ? 0.5 : 0.43), 0, Math.PI * 2);
+        ctx.fillStyle = multi ? "rgba(208,136,36,0.9)" : "rgba(42,138,87,0.88)"; ctx.fill();
+        drawRing(ctx, tg.cx, cy, L.r * (multi ? 0.58 : 0.5), "#fff8e8", multi ? 1.5 : 1.3);
+        if (multi) {
+          drawRing(ctx, tg.cx, cy, L.r * 0.71, "rgba(208,136,36,0.82)", 1.3);
+          ctx.fillStyle = "#fffbf0"; ctx.font = "800 " + Math.max(9, Math.round(L.r * 0.68)) + "px system-ui,sans-serif";
+          ctx.fillText(String(info.steps.length), tg.cx, cy + 0.5);
+        }
       }
     }
 

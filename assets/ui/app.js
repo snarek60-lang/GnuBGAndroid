@@ -128,18 +128,24 @@
     if (busy || !session || !state || state.game_over || isAiTurn()) return;
     var pt = board.hitTest(elCanvas, ev.clientX, ev.clientY, state);
     if (pt === null) return;
-    if (session.selected !== null && session.getTargetsFrom(session.selected).indexOf(pt) >= 0) {
-      var fromPt = session.selected, t = state.turn, myGen = gen;
-      var p0 = (t === 0 ? session.active : session.opp).slice(), p1 = (t === 1 ? session.active : session.opp).slice(), off = session.off.slice();
-      var srcA = t === 0 ? p0 : p1, oppA = t === 0 ? p1 : p0, isHit = pt >= 0 && pt <= 23 && oppA[23 - pt] === 1;
-      if (srcA[fromPt] > 0) srcA[fromPt] -= 1; if (isHit) oppA[23 - pt] = 0;
-      var st = session.pushStep(fromPt, pt);
-      if (st) {
-        hintMove = null; busy = true; sfx(st.hit ? "hit" : "move"); render();
-        if (!(await anim.animateStep({ fromPt: fromPt, toPt: pt, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: 500 }, render)) || myGen !== gen) return;
-        if (session.isComplete()) { await commitMove(session.toMoves8(), myGen); return; }
-        busy = false; autoSelectBar(); render(); return;
+    var chain = session.selected !== null ? session.getChainTo(session.selected, pt) : null;
+    if (chain && chain.length > 0) {
+      var t = state.turn, myGen = gen;
+      hintMove = null; busy = true;
+      for (var i = 0; i < chain.length; i++) {
+        var hop = chain[i];
+        var p0 = (t === 0 ? session.active : session.opp).slice(), p1 = (t === 1 ? session.active : session.opp).slice(), off = session.off.slice();
+        var srcA = t === 0 ? p0 : p1, oppA = t === 0 ? p1 : p0, isHit = hop.to >= 0 && hop.to <= 23 && oppA[23 - hop.to] === 1;
+        if (srcA[hop.from] > 0) srcA[hop.from] -= 1; if (isHit) oppA[23 - hop.to] = 0;
+        var st = session.pushStep(hop.from, hop.to);
+        if (!st) break;
+        sfx(st.hit ? "hit" : "move"); render();
+        if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: 500 }, render)) || myGen !== gen) return;
+        if (i < chain.length - 1) await wait(160);
+        if (myGen !== gen) return;
       }
+      if (session.isComplete()) { await commitMove(session.toMoves8(), myGen); return; }
+      busy = false; autoSelectBar(); render(); return;
     }
     session.selected = (pt !== session.selected && session.getSources().indexOf(pt) >= 0) ? pt : null;
     render();
