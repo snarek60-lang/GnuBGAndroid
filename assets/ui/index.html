@@ -1,101 +1,59 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>GnuBG Mobile Engine Test</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 14px;
-      background: #141c18; color: #e8f1eb;
-      font-family: system-ui, -apple-system, sans-serif;
-      display: flex; flex-direction: column; height: 100vh; gap: 10px;
-    }
-    header { display: flex; align-items: center; justify-content: space-between; }
-    h1 { margin: 0; font-size: 16px; letter-spacing: 0.4px; color: #7ee2a8; }
-    #status { font-size: 12px; color: #9db3a6; }
-    .bar { display: flex; flex-wrap: wrap; gap: 8px; }
-    button {
-      padding: 10px 14px; border: 1px solid #2e4a3b; border-radius: 8px;
-      background: #1f3329; color: #e8f1eb; font-size: 13px; font-weight: 600;
-    }
-    button:active { background: #2c4c3c; }
-    pre {
-      flex: 1; margin: 0; padding: 10px; overflow: auto;
-      background: #0d1310; border: 1px solid #23382d; border-radius: 8px;
-      font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.45;
-      white-space: pre-wrap; word-break: break-word; color: #cfe8d8;
-    }
-  </style>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>GNU Backgammon</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>GNU Backgammon 1.08.003 — Engine Smoke UI</h1>
-    <span id="status">Ready</span>
-  </header>
-  <div class="bar">
-    <button onclick="doInit()">1. Init Engine</button>
-    <button onclick="doNewGame()">2. New Game</button>
-    <button onclick="doRoll31()">3. Roll 3-1</button>
-    <button onclick="doBest(0)">Best (0 ply)</button>
-    <button onclick="doBest(1)">Best (1 ply)</button>
-    <button onclick="doEval(0)">Eval (0 ply)</button>
-    <button onclick="doApplyBest()">Apply Best</button>
-    <button onclick="doState()">State</button>
+  <div id="root">
+    <div id="board-wrap">
+      <canvas id="board-canvas"></canvas>
+      <div id="overlay" role="dialog" aria-modal="true">
+        <div id="overlay-box">
+          <div id="overlay-title">Партия окончена</div>
+          <div id="overlay-sub"></div>
+          <button id="btn-overlay-new" class="primary" type="button">Новая игра</button>
+        </div>
+      </div>
+    </div>
+    <div id="eval-bar" title="Шансы белых">
+      <div id="eval-fill"></div>
+    </div>
+    <aside id="side">
+      <div class="card">
+        <div class="title-row">
+          <span>GNU Backgammon</span>
+          <span id="turn-badge">—</span>
+        </div>
+        <div id="status-text">Загрузка движка...</div>
+      </div>
+      <div class="card">
+        <div id="eval-text">Eq: —<br />Win: — | G: — | BG: —</div>
+      </div>
+      <div class="ctrl-grid">
+        <button id="btn-roll" class="primary full" type="button" disabled>Бросить</button>
+        <button id="btn-undo" type="button" disabled>Назад</button>
+        <button id="btn-hint" class="accent" type="button" disabled>Подсказка</button>
+        <button id="btn-new" class="full" type="button">Новая игра</button>
+      </div>
+      <div class="setting-row">
+        <select id="sel-ply" aria-label="Глубина ИИ">
+          <option value="0">0-ply</option>
+          <option value="1" selected>1-ply</option>
+          <option value="2">2-ply</option>
+        </select>
+        <select id="sel-mode" aria-label="Режим игры">
+          <option value="ai" selected>Против ИИ</option>
+          <option value="pvp">2 игрока</option>
+        </select>
+      </div>
+    </aside>
   </div>
-  <pre id="out">Tap "1. Init Engine" to extract gnubg.wd/.bd and start native libgnubg_mobile.so.</pre>
-  <script>
-    const out = document.getElementById("out");
-    const statusEl = document.getElementById("status");
-    const pending = new Map();
-    let seq = 1;
-    let lastBestMove = null;
-
-    window.__gnubgCallback = (id, rawJson) => {
-      const fn = pending.get(id);
-      if (fn) {
-        pending.delete(id);
-        fn(rawJson);
-      }
-    };
-
-    function call(label, invoke) {
-      if (!window.GnuBG) {
-        out.textContent = "ERROR: window.GnuBG bridge missing";
-        return Promise.resolve(null);
-      }
-      const id = seq++;
-      const t0 = performance.now();
-      statusEl.textContent = label + "...";
-      return new Promise((resolve) => {
-        pending.set(id, (raw) => {
-          const ms = (performance.now() - t0).toFixed(1);
-          statusEl.textContent = label + " (" + ms + " ms)";
-          let parsed = null;
-          try { parsed = JSON.parse(raw); } catch (_) {}
-          const pretty = parsed ? JSON.stringify(parsed, null, 2) : raw;
-          out.textContent = label + " [" + ms + " ms]\n" + pretty + "\n\n" + out.textContent.slice(0, 2400);
-          resolve(parsed);
-        });
-        invoke(id);
-      });
-    }
-
-    const doInit = () => call("init", (id) => GnuBG.init(id));
-    const doNewGame = () => call("newGame", (id) => GnuBG.newGame(id, 0, 1, 1, 0));
-    const doRoll31 = () => call("rollDice(3,1)", (id) => GnuBG.rollDice(id, 3, 1));
-    const doEval = (p) => call("evaluatePosition(" + p + ")", (id) => GnuBG.evaluatePosition(id, p));
-    const doState = () => call("getState", (id) => GnuBG.getState(id));
-    async function doBest(p) {
-      const res = await call("bestMove(" + p + ")", (id) => GnuBG.bestMove(id, p));
-      if (res && Array.isArray(res.move)) lastBestMove = res.move;
-    }
-    async function doApplyBest() {
-      if (!lastBestMove) { out.textContent = "Run Best (0/1 ply) first."; return; }
-      await call("makeMove(" + JSON.stringify(lastBestMove) + ")", (id) => GnuBG.makeMove(id, JSON.stringify(lastBestMove)));
-      await doState();
-    }
-  </script>
+  <script src="bridge.js"></script>
+  <script src="board_render.js"></script>
+  <script src="game_state.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
