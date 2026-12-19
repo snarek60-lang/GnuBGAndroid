@@ -21,10 +21,10 @@
       triH: triH, r: r, leftX: leftX, barX: barX, rightX: rightX };
   }
 
-  // Bottom slot 0..11 -> col 0..11 (1..6 left next to tray, 7..12 right)
-  // Top slot 12..23 -> col 11..0 (13..18 right, 19..24 left next to tray)
+  // Top slot 0..11 -> col 0..11 (1..6 top-left next to tray, 7..12 top-right)
+  // Bottom slot 12..23 -> col 11..0 (13..18 bottom-right, 19..24 bottom-left next to tray)
   function slotGeom(L, slot) {
-    var isTop = slot >= 12, col = isTop ? 23 - slot : slot;
+    var isTop = slot < 12, col = isTop ? slot : 23 - slot;
     var x = col < 6 ? L.leftX + col * L.ptW : L.rightX + (col - 6) * L.ptW;
     return { x: x, cx: x + L.ptW * 0.5, isTop: isTop, yBase: isTop ? L.topY : L.botY, dir: isTop ? 1 : -1 };
   }
@@ -112,7 +112,7 @@
     var n = Math.min(count, 15), pad = Math.max(4, L.trayW * 0.12), w = L.trayW - pad * 2;
     var h = Math.min(7.5, Math.max(3.2, (L.innerH * 0.34 - 6) / 15)), gap = 1.4, x = L.trayX + pad;
     for (var i = 0; i < n; i++) {
-      var y = player === 1 ? (L.topY + 26 + i * (h + gap)) : (L.botY - 26 - h - i * (h + gap)), g = ctx.createLinearGradient(x, y, x + w, y);
+      var y = player === 0 ? (L.topY + 26 + i * (h + gap)) : (L.botY - 26 - h - i * (h + gap)), g = ctx.createLinearGradient(x, y, x + w, y);
       if (player === 0) { g.addColorStop(0, "#cbb796"); g.addColorStop(0.5, "#fcf7ec"); g.addColorStop(1, "#a9926f"); }
       else { g.addColorStop(0, "#140e0b"); g.addColorStop(0.5, "#4c3b30"); g.addColorStop(1, "#120c09"); }
       ctx.fillStyle = g; ctx.strokeStyle = player === 0 ? "#6d5538" : "#070504"; ctx.lineWidth = 0.8;

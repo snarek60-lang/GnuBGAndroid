@@ -7,8 +7,8 @@
   function stackStep(L, cnt) { return Math.min(L.r * 1.94, (L.triH - L.r) / Math.max(4, Math.min(cnt, 5) - 1 || 1)); }
 
   function anchor(L, pt, player, p0, p1) {
-    if (pt === 24) return { x: L.barX + L.barW * 0.5, y: player === 0 ? L.topY + L.innerH * 0.24 : L.botY - L.innerH * 0.24 };
-    if (pt < 0) return { x: L.trayX + L.trayW * 0.5, y: player === 0 ? L.botY - L.innerH * 0.2 : L.topY + L.innerH * 0.2 };
+    if (pt === 24) return { x: L.barX + L.barW * 0.5, y: player === 0 ? L.botY - L.innerH * 0.24 : L.topY + L.innerH * 0.24 };
+    if (pt < 0) return { x: L.trayX + L.trayW * 0.5, y: player === 0 ? L.topY + L.innerH * 0.2 : L.botY - L.innerH * 0.2 };
     var slot = toVis(pt, player), g = UI.tex.slotGeom(L, slot);
     var cnt = p0 && p1 ? (player === 0 ? p0[slot] : p1[23 - slot]) : 1;
     var idx = Math.max(0, Math.min(cnt, 5) - 1), st = stackStep(L, Math.max(1, cnt));
@@ -66,34 +66,34 @@
       else if (pl === turn && sources.indexOf(actPt) >= 0 && session && session.selected === null) drawRing(ctx, gm.cx, topY, L.r + 1.8, "rgba(42,138,87,0.85)", 2.2);
     }
 
-    // Bar checkers
+    // Bar checkers (White enters bottom-left, Black enters top-left)
     if (p0[24] > 0) {
-      var by0 = L.topY + L.innerH * 0.24;
+      var by0 = L.botY - L.innerH * 0.24;
       tex.drawChecker(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0, 0);
       if (turn === 0 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9 + 2.5, "#d49b2f", 3);
     }
     if (p1[24] > 0) {
-      var by1 = L.botY - L.innerH * 0.24;
+      var by1 = L.topY + L.innerH * 0.24;
       tex.drawChecker(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0, 0);
       if (turn === 1 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9 + 2.5, "#d49b2f", 3);
     }
 
-    // LEFT bear-off tray: stacked borne-off chips + counters & pips
-    tex.drawTrayChips(ctx, L, off[1], 1);
+    // LEFT bear-off tray: White (Б) top, Black (Ч) bottom
     tex.drawTrayChips(ctx, L, off[0], 0);
+    tex.drawTrayChips(ctx, L, off[1], 1);
     ctx.fillStyle = "#f2e4ca"; ctx.font = "700 " + Math.max(10, Math.round(L.trayW * 0.27)) + "px ui-monospace,monospace";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText("Ч:" + off[1], L.trayX + L.trayW * 0.5, L.topY + 13);
-    ctx.fillText("Б:" + off[0], L.trayX + L.trayW * 0.5, L.botY - 13);
+    ctx.fillText("Б:" + off[0], L.trayX + L.trayW * 0.5, L.topY + 13);
+    ctx.fillText("Ч:" + off[1], L.trayX + L.trayW * 0.5, L.botY - 13);
     ctx.fillStyle = "#d9b472";
-    ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
-    ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY + 11);
+    ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
+    ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY + 11);
 
     // Legal targets (including LEFT bear-off tray highlight)
     for (var ti = 0; ti < targets.length; ti++) {
       var tgt = targets[ti];
       if (tgt < 0) {
-        var ty = turn === 0 ? L.midY + 24 : L.topY + 22;
+        var ty = turn === 0 ? L.topY + 22 : L.midY + 24;
         ctx.fillStyle = "rgba(56,161,105,0.28)"; ctx.strokeStyle = "#48bb78"; ctx.lineWidth = 2.4;
         ctx.fillRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.36); ctx.strokeRect(L.trayX + 2, ty, L.trayW - 4, L.innerH * 0.36);
       } else {
@@ -138,7 +138,7 @@
     if (x >= L.barX && x <= L.barX + L.barW && y >= L.topY && y <= L.botY) return 24;
     var col = x >= L.leftX && x < L.barX ? Math.floor((x - L.leftX) / L.ptW) : (x >= L.rightX && x < L.rightX + L.ptW * 6 ? 6 + Math.floor((x - L.rightX) / L.ptW) : -1);
     if (col < 0 || col > 11 || y < L.topY || y > L.botY) return null;
-    return fromVis(y < L.midY ? 23 - col : col, state.turn);
+    return fromVis(y < L.midY ? col : 23 - col, state.turn);
   }
 
   UI.board = { render: render, hitTest: hitTest };
