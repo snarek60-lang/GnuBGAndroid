@@ -13,7 +13,7 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function getPly() { var v = parseInt(selPly.value, 10); return isNaN(v) ? 2 : Math.max(0, Math.min(4, v)); }
   function isAiMode() { return selMode.value === "ai"; }
-  function isAiTurn() { return !!(state && !state.game_over && isAiMode() && state.turn === 1); }
+  function isAiTurn() { return !!(state && !state.game_over && isAiMode() && state.turn === 0); }
   function setStatus(m) { elStatus.textContent = m; }
   function pct(v) { return (Math.max(0, Math.min(1, Number(v) || 0)) * 100).toFixed(1) + "%"; }
   function fmtEq(v) { var n = Number(v) || 0; return (n >= 0 ? "+" : "") + n.toFixed(3); }
@@ -23,7 +23,7 @@
     if (board) board.render(elCanvas, state, session, hintMove);
     var hasDice = !!(state && state.dice && state.dice[0] > 0), over = !!(state && state.game_over);
     elTurnPill.className = (!state || over ? "" : (state.turn === 1 ? "black" : "")) + (busy ? " busy" : "");
-    elTurn.textContent = !state ? "—" : over ? "Финал" : (state.turn === 0 ? "Ход: Белые" : (isAiMode() ? "Ход: ИИ" : "Ход: Чёрные"));
+    elTurn.textContent = !state ? "—" : over ? "Финал" : (state.turn === 0 ? (isAiMode() ? "ИИ (Белые)" : "Ход: Белые") : (isAiMode() ? "Вы (Чёрные)" : "Ход: Чёрные"));
     var ok = ready && !busy && state && !over && !isAiTurn();
     btnRoll.disabled = !(ok && !hasDice); btnUndo.disabled = !(ok && session && session.steps.length > 0);
     btnHint.disabled = !(ok && hasDice); btnNew.disabled = !ready;
@@ -39,7 +39,7 @@
     if (!state || !state.game_over) { elOverlay.classList.remove("show"); return; }
     var wt = state.win_type === 3 ? "Кокс (Backgammon)" : state.win_type === 2 ? "Марс (Gammon)" : "Обычная победа";
     var pts = (state.win_type || 1) * (state.use_cube ? (state.cube || 1) : 1);
-    elOvTitle.textContent = state.winner === 0 ? (isAiMode() ? "Вы победили!" : "Победа Белых!") : (isAiMode() ? "Победа ИИ!" : "Победа Чёрных!");
+    elOvTitle.textContent = state.winner === 1 ? (isAiMode() ? "Вы победили!" : "Победа Чёрных!") : (isAiMode() ? "Победа ИИ!" : "Победа Белых!");
     elOvSub.textContent = wt + " · +" + pts + " очк.";
     elOverlay.classList.add("show"); elEvalFill.style.height = state.winner === 0 ? "100%" : "0%"; sfx("win");
   }
@@ -54,7 +54,7 @@
       if (state.game_over) { busy = false; render(); showGameOver(); return; }
       await refreshEval(myGen, 0); if (myGen !== gen) return;
       if (isAiTurn()) { await runAiTurn(myGen); return; }
-      setStatus("Ход " + (state.turn === 0 ? "белых" : "чёрных") + ". Бросьте кости.");
+      setStatus(isAiMode() ? "Ваш ход (чёрные). Бросьте кости." : ("Ход " + (state.turn === 0 ? "белых" : "чёрных") + ". Бросьте кости."));
     } catch (e) { anim.releaseBoard(); if (myGen === gen) setStatus("Ошибка хода: " + e.message); }
     busy = false; render();
   }
@@ -90,6 +90,7 @@
       await bridge.newGame(0, 1, 1, 0); if (myGen !== gen) return;
       state = await bridge.getState(); if (myGen !== gen) return;
       await refreshEval(myGen, 0); if (myGen !== gen) return;
+      if (isAiTurn()) { await runAiTurn(myGen); return; }
       setStatus("Бросьте кости для начала.");
     } catch (e) { if (myGen === gen) setStatus("Ошибка: " + e.message); }
     busy = false; render();
