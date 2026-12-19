@@ -14,7 +14,7 @@
         <div id="overlay-box">
           <div id="overlay-title">Партия окончена</div>
           <div id="overlay-sub"></div>
-          <button id="btn-overlay-new" class="primary" type="button">Новая игра</button>
+          <button id="btn-overlay-new" class="primary" type="button">Новый матч</button>
         </div>
       </div>
     </div>
@@ -22,8 +22,10 @@
       <div id="eval-fill"></div>
     </div>
     <aside id="side">
+      <div id="score-card" class="card">
+        <div id="score-text">Ч: 0 – Б: 0 / до 5</div>
+      </div>
       <div class="card">
-        <div class="title-row"><span>GNU Backgammon</span></div>
         <div id="turn-pill"><span id="turn-dot"></span><span id="turn-badge">—</span></div>
         <div id="status-text">Загрузка движка...</div>
       </div>
@@ -48,10 +50,20 @@
           <option value="3">3-ply (Grandmaster)</option>
           <option value="4">4-ply (Максимум / Supremo)</option>
         </select>
-        <select id="sel-mode" aria-label="Режим игры">
-          <option value="ai" selected>Против ИИ</option>
-          <option value="pvp">Два игрока</option>
-        </select>
+        <div class="setting-row">
+          <select id="sel-match" aria-label="Длина матча">
+            <option value="1">1 партия</option>
+            <option value="3">До 3</option>
+            <option value="5" selected>До 5</option>
+            <option value="7">До 7</option>
+            <option value="10">До 10</option>
+            <option value="0">Без лимита</option>
+          </select>
+          <select id="sel-mode" aria-label="Режим игры">
+            <option value="ai" selected>vs ИИ</option>
+            <option value="pvp">2 игрока</option>
+          </select>
+        </div>
       </div>
     </aside>
   </div>

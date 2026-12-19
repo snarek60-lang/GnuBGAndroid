@@ -3,21 +3,21 @@
   var UI = window.GnuUI || {}, bridge = UI.bridge, board = UI.board, turnApi = UI.turn, anim = UI.anim, audio = UI.audio;
   var $ = function (id) { return document.getElementById(id); };
   var elCanvas = $("board-canvas"), elEvalFill = $("eval-fill"), elEvalText = $("eval-text"),
-    elTurnPill = $("turn-pill"), elTurn = $("turn-badge"), elStatus = $("status-text"), elAiLog = $("ai-log"),
-    elOverlay = $("overlay"), elOvTitle = $("overlay-title"), elOvSub = $("overlay-sub"),
+    elScore = $("score-text"), elTurnPill = $("turn-pill"), elTurn = $("turn-badge"), elStatus = $("status-text"),
+    elAiLog = $("ai-log"), elOverlay = $("overlay"), elOvTitle = $("overlay-title"), elOvSub = $("overlay-sub"),
     btnRoll = $("btn-roll"), btnUndo = $("btn-undo"), btnHint = $("btn-hint"),
-    btnNew = $("btn-new"), btnOvNew = $("btn-overlay-new"), selPly = $("sel-ply"), selMode = $("sel-mode");
+    btnNew = $("btn-new"), btnOvNew = $("btn-overlay-new"), selPly = $("sel-ply"), selMode = $("sel-mode"), selMatch = $("sel-match");
   var state = null, session = null, hintMove = null, busy = false, ready = false, gen = 0;
+  var matchScore = [0, 0], activeMatchLen = 5, gameAwarded = false;
 
   function sfx(k) { if (audio && audio.play) audio.play(k); }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function getPly() { var v = parseInt(selPly.value, 10); return isNaN(v) ? 2 : Math.max(0, Math.min(4, v)); }
-  function isAiMode() { return selMode.value === "ai"; }
-  function isAiTurn() { return !!(state && !state.game_over && isAiMode() && state.turn === 0); }
-  function setStatus(m) { elStatus.textContent = m; }
-  function pct(v) { return (Math.max(0, Math.min(1, Number(v) || 0)) * 100).toFixed(1) + "%"; }
-  function fmtEq(v) { var n = Number(v) || 0; return (n >= 0 ? "+" : "") + n.toFixed(3); }
-  function fmtPt(pt) { return pt === 24 ? "bar" : (pt < 0 ? "off" : String(pt + 1)); }
+  function getMatchLen() { var v = parseInt(selMatch.value, 10); return isNaN(v) ? 5 : Math.max(0, v); }
+  function isAiMode() { return selMode.value === "ai"; } function isAiTurn() { return !!(state && !state.game_over && isAiMode() && state.turn === 0); }
+  function setStatus(m) { elStatus.textContent = m; } function pct(v) { return (Math.max(0, Math.min(1, Number(v) || 0)) * 100).toFixed(1) + "%"; }
+  function fmtEq(v) { var n = Number(v) || 0; return (n >= 0 ? "+" : "") + n.toFixed(3); } function fmtPt(pt) { return pt === 24 ? "bar" : (pt < 0 ? "off" : String(pt + 1)); }
+  function updateScoreboard() { if (elScore) elScore.textContent = "Ч: " + matchScore[1] + " – Б: " + matchScore[0] + (activeMatchLen > 0 ? " / до " + activeMatchLen : " · Партия"); }
   function autoSelectBar() { var s = session && session.getSources(); if (s && s.length === 1 && s[0] === 24) session.selected = 24; }
   function render() {
     if (board) board.render(elCanvas, state, session, hintMove);
@@ -37,10 +37,21 @@
   }
   function showGameOver() {
     if (!state || !state.game_over) { elOverlay.classList.remove("show"); return; }
-    var wt = state.win_type === 3 ? "Кокс (Backgammon)" : state.win_type === 2 ? "Марс (Gammon)" : "Обычная победа";
+    var wt = state.win_type === 3 ? "Кокс (Backgammon)" : state.win_type === 2 ? "Марс (Gammon)" : "Обычная";
     var pts = (state.win_type || 1) * (state.use_cube ? (state.cube || 1) : 1);
-    elOvTitle.textContent = state.winner === 1 ? (isAiMode() ? "Вы победили!" : "Победа Чёрных!") : (isAiMode() ? "Победа ИИ!" : "Победа Белых!");
-    elOvSub.textContent = wt + " · +" + pts + " очк.";
+    if (!gameAwarded) { matchScore[state.winner] += pts; gameAwarded = true; }
+    updateScoreboard();
+    var matchDone = activeMatchLen > 0 && matchScore[state.winner] >= activeMatchLen;
+    var sc = "Ч: " + matchScore[1] + " – Б: " + matchScore[0] + (activeMatchLen > 0 ? " до " + activeMatchLen : "");
+    if (matchDone) {
+      elOvTitle.textContent = isAiMode() ? (state.winner === 1 ? "Победа в матче!" : "Матч за ИИ") : "Победа в матче!";
+      elOvSub.textContent = (state.winner === 1 ? "Чёрные" : "Белые") + " (" + wt + " +" + pts + ")\nФинальный счёт — " + sc;
+      btnOvNew.textContent = "Новый матч"; btnOvNew.dataset.next = "0";
+    } else {
+      elOvTitle.textContent = state.winner === 1 ? (isAiMode() ? "Вы выиграли партию!" : "Партия: Чёрные") : (isAiMode() ? "Партию взял ИИ" : "Партия: Белые");
+      elOvSub.textContent = wt + " · +" + pts + " очк.\nСчёт — " + sc;
+      btnOvNew.textContent = "Следующая партия"; btnOvNew.dataset.next = "1";
+    }
     elOverlay.classList.add("show"); elEvalFill.style.height = state.winner === 0 ? "100%" : "0%"; sfx("win");
   }
   async function refreshEval(myGen, plies) {
@@ -82,12 +93,15 @@
       }
     } catch (e) { anim.releaseBoard(); if (myGen === gen) { setStatus("Ошибка ИИ: " + e.message); busy = false; render(); } }
   }
-  async function startNewGame() {
+  async function startNewGame(resetMatch) {
     var myGen = ++gen; anim.cancel();
+    if (resetMatch) { matchScore = [0, 0]; activeMatchLen = getMatchLen(); }
+    gameAwarded = false; updateScoreboard();
     busy = true; session = null; hintMove = null; elAiLog.textContent = "—";
-    elOverlay.classList.remove("show"); setStatus("Новая партия..."); render();
+    elOverlay.classList.remove("show"); setStatus(resetMatch ? "Новый матч..." : "Следующая партия..."); render();
     try {
-      await bridge.newGame(0, 1, 1, 0); if (myGen !== gen) return;
+      await bridge.newGame(activeMatchLen, activeMatchLen === 1 ? 0 : 1, activeMatchLen === 0 ? 1 : 0, 0);
+      if (myGen !== gen) return;
       state = await bridge.getState(); if (myGen !== gen) return;
       await refreshEval(myGen, 0); if (myGen !== gen) return;
       if (isAiTurn()) { await runAiTurn(myGen); return; }
@@ -130,15 +144,13 @@
     if (pt === null) return;
     var chain = session.selected !== null ? session.getChainTo(session.selected, pt) : null;
     if (chain && chain.length > 0) {
-      var t = state.turn, myGen = gen;
-      hintMove = null; busy = true;
+      var t = state.turn, myGen = gen; hintMove = null; busy = true;
       for (var i = 0; i < chain.length; i++) {
         var hop = chain[i];
         var p0 = (t === 0 ? session.active : session.opp).slice(), p1 = (t === 1 ? session.active : session.opp).slice(), off = session.off.slice();
         var srcA = t === 0 ? p0 : p1, oppA = t === 0 ? p1 : p0, isHit = hop.to >= 0 && hop.to <= 23 && oppA[23 - hop.to] === 1;
         if (srcA[hop.from] > 0) srcA[hop.from] -= 1; if (isHit) oppA[23 - hop.to] = 0;
-        var st = session.pushStep(hop.from, hop.to);
-        if (!st) break;
+        var st = session.pushStep(hop.from, hop.to); if (!st) break;
         sfx(st.hit ? "hit" : "move"); render();
         if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: 500 }, render)) || myGen !== gen) return;
         if (i < chain.length - 1) await wait(160);
@@ -151,14 +163,19 @@
     render();
   }
   async function boot() {
-    elEvalText.style.whiteSpace = "pre-line";
-    btnNew.addEventListener("click", startNewGame); btnOvNew.addEventListener("click", startNewGame);
+    elEvalText.style.whiteSpace = "pre-line"; activeMatchLen = getMatchLen(); updateScoreboard();
+    btnNew.addEventListener("click", function () { startNewGame(true); }); btnOvNew.addEventListener("click", function () { startNewGame(btnOvNew.dataset.next !== "1"); });
     btnRoll.addEventListener("click", onRoll); btnHint.addEventListener("click", onHint);
     btnUndo.addEventListener("click", function () { if (session && !busy && session.undo()) { hintMove = null; sfx("move"); render(); } });
+    selMatch.addEventListener("change", function () {
+      var lbl = selMatch.options[selMatch.selectedIndex].text;
+      if (ready && !busy && !matchScore[0] && !matchScore[1] && (!state || (!state.dice[0] && !session))) startNewGame(true);
+      else setStatus("Длина «" + lbl + "» — нажмите «Новая игра».");
+    });
     selMode.addEventListener("change", function () { if (!busy && ready && isAiTurn() && state.dice[0] === 0) runAiTurn(gen); else render(); });
     elCanvas.addEventListener("pointerdown", onBoardTap); window.addEventListener("resize", render);
     if (!bridge || !bridge.isAvailable()) { setStatus("Мост window.GnuBG не найден."); return; }
-    try { setStatus("Инициализация GnuBG..."); await bridge.init(); ready = true; await startNewGame(); }
+    try { setStatus("Инициализация GnuBG..."); await bridge.init(); ready = true; await startNewGame(true); }
     catch (e) { setStatus("Ошибка init: " + e.message); }
   }
   boot();
