@@ -1,4 +1,4 @@
-name: Build GNUbg Mobile (Host Smoke Test + Android ARM64)
+name: Build GNUbg Mobile (Host Smoke Test + Android APK)
 
 on:
   push:
@@ -58,13 +58,8 @@ jobs:
           (
             cd build/gnubg-host-tools
             "${SRC_ABS}/configure" \
-              --without-gtk \
-              --without-board3d \
-              --without-python \
-              --without-sqlite \
-              --disable-threads \
-              --disable-nls \
-              --enable-simd=no
+              --without-gtk --without-board3d --without-python \
+              --without-sqlite --disable-threads --disable-nls --enable-simd=no
             make -C lib -j"$(nproc)"
             make -j"$(nproc)" makeweights makebearoff
             ./makeweights -f "${OUT_ABS}/gnubg.wd" "${SRC_ABS}/gnubg.weights"
@@ -82,41 +77,41 @@ jobs:
 
       - name: Build and run Linux host smoke_test
         run: |
-          # Ensure no stray in-tree config.h shadows native/compat/config.h
           test ! -f "${GNUBG_SRC_DIR}/config.h"
           cmake -S native -B build/host -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGNUBG_BUILD_JNI=OFF
+            -DCMAKE_BUILD_TYPE=Release -DGNUBG_BUILD_JNI=OFF
           cmake --build build/host --target gnubg_core -j"$(nproc)"
           gcc -O2 -Wall -Wextra -I native \
             native/smoke_test.c build/host/libgnubg_core.a \
             -lm -pthread -o build/host/smoke_test
           ./build/host/smoke_test "${ENGINE_DIR}"
 
-      - name: Cross-compile libgnubg_mobile.so (Android NDK arm64-v8a)
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Android debug APK (arm64-v8a)
         run: |
           NDK_DIR="${ANDROID_NDK_LATEST_HOME:-}"
           if [ -z "${NDK_DIR}" ] || [ ! -d "${NDK_DIR}" ]; then
             NDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/ndk"
             NDK_DIR="$(find "${NDK_ROOT}" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           fi
-          echo "Using Android NDK: ${NDK_DIR}"
-          test -f "${NDK_DIR}/build/cmake/android.toolchain.cmake"
-          cmake -S native -B build/android-arm64 -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="${NDK_DIR}/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI="${ANDROID_ABI}" \
-            -DANDROID_PLATFORM="${ANDROID_PLATFORM}" \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGNUBG_BUILD_JNI=ON
-          cmake --build build/android-arm64 --target gnubg_mobile -j"$(nproc)"
-          mkdir -p build/artifacts
-          cp build/android-arm64/libgnubg_mobile.so build/artifacts/
-          cp "${ENGINE_DIR}/gnubg.wd" "${ENGINE_DIR}/gnubg_os0.bd" "${ENGINE_DIR}/gnubg_ts0.bd" build/artifacts/
-          ls -lh build/artifacts
+          NDK_VER="$(basename "${NDK_DIR}")"
+          echo "Using Android NDK: ${NDK_DIR} (version ${NDK_VER})"
+          gradle :app:assembleDebug --no-daemon --stacktrace -PndkVer="${NDK_VER}"
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload build artifacts
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gnubg-arm64-engine
-          path: build/artifacts/
+          name: gnubg-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
