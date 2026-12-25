@@ -89,6 +89,16 @@
         n.bestMove(id, p);
       }, p >= 4 ? 120000 : (p >= 3 ? 60000 : 30000));
     },
+    bestMoveTurbo: function (topK, numTrials, timeBudgetMs, posId, d1, d2) {
+      var k = topK || 5;
+      var tr = numTrials || 256;
+      var budget = (timeBudgetMs === undefined || timeBudgetMs === null) ? 1500 : timeBudgetMs;
+      var pid = posId || "";
+      var a = d1 || 0, b = d2 || 0;
+      return invoke("bestMoveTurbo", function (n, id) {
+        n.bestMoveTurbo(id, pid, a, b, k, tr, budget);
+      }, Math.max(25000, budget + 10000));
+    },
     getState: function () {
       return invoke("getState", function (n, id) { n.getState(id); });
     }

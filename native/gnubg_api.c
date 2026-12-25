@@ -6,9 +6,13 @@
 #define GNUBG_INTERNAL_IMPL
 #include "gnubg_api.h"
 #include <glib.h>
+#include <fcntl.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 #include "isaac.h"
 #include "matchequity.h"
 #include "multithread.h"
@@ -19,6 +23,34 @@ extern void gnubg_init_builtin_met(void);
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static gnubg_session_t g_s; static randctx g_rng;
 #define UNLOCK_RET(val) do { pthread_mutex_unlock(&g_mu); return (val); } while (0)
+
+gnubg_session_t *gnubg_internal_lock_session(void) { pthread_mutex_lock(&g_mu); return &g_s; }
+void gnubg_internal_unlock_session(void) { pthread_mutex_unlock(&g_mu); }
+
+static uint64_t os_entropy_u64(void) {
+    uint64_t seed = 0;
+#ifdef SYS_getrandom
+    if (syscall(SYS_getrandom, &seed, sizeof(seed), 0) == (long)sizeof(seed) && seed) return seed;
+#endif
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0) {
+        ssize_t n = read(fd, &seed, sizeof(seed));
+        close(fd);
+        if (n == (ssize_t)sizeof(seed) && seed) return seed;
+    }
+    struct timespec ts = {0, 0};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    seed = ((uint64_t)ts.tv_sec << 32) ^ (uint64_t)ts.tv_nsec ^ (uintptr_t)&g_s;
+    return seed ? seed : 0xA5A5A5A55A5A5A5AULL;
+}
+
+static uint64_t smix64(uint64_t *st) {
+    uint64_t z = (*st += 0x9e3779b97f4a7c15ULL);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
 static int roll_die_unbiased(void) {
     const ub4 limit = 0xFFFFFFFFu - (0xFFFFFFFFu % 6u);
     ub4 r;
@@ -69,10 +101,8 @@ int gnubg_init(const char *data_dir) {
     if (!cpEval.entries) CacheCreate(&cpEval, 0x1 << 16);
     MT_InitThreads();
     gnubg_init_builtin_met();
-    struct timespec ts = {0, 0};
-    clock_gettime(CLOCK_REALTIME, &ts);
-    ub4 seed = (ub4)(ts.tv_sec ^ ts.tv_nsec ^ (uintptr_t)&g_s);
-    for (int i = 0; i < RANDSIZ; ++i) g_rng.randrsl[i] = seed + (ub4)(i * 2654435761u);
+    uint64_t ent = os_entropy_u64();
+    for (int i = 0; i < RANDSIZ; ++i) g_rng.randrsl[i] = (ub4)smix64(&ent);
     irandinit(&g_rng, TRUE);
     g_s.initialized = 1;
     reset_game_locked(0, 1, 1, 0);

@@ -27,6 +27,7 @@ public final class EngineBridge {
     public static native int nativeMakeMove(int[] moves);
     public static native String nativeEvaluatePosition(int nPlies);
     public static native String nativeBestMove(int nPlies);
+    public static native String nativeBestMoveTurbo(String posId, int d1, int d2, int topK, int numTrials, int timeBudgetMs);
     public static native String nativeGetState();
     public static native void nativeShutdown();
 
@@ -120,6 +121,11 @@ public final class EngineBridge {
     @JavascriptInterface
     public void bestMove(int reqId, int nPlies) {
         runAsync(reqId, () -> nativeBestMove(nPlies));
+    }
+
+    @JavascriptInterface
+    public void bestMoveTurbo(int reqId, String posId, int d1, int d2, int topK, int numTrials, int timeBudgetMs) {
+        runAsync(reqId, () -> nativeBestMoveTurbo(posId, d1, d2, topK, numTrials, timeBudgetMs));
     }
 
     @JavascriptInterface

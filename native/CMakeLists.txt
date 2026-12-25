@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(gnubg_mobile LANGUAGES C)
+project(gnubg_mobile LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 find_package(Threads REQUIRED)
@@ -82,7 +84,15 @@ endif()
 # Shared library libgnubg_mobile.so exporting C API + com.gnubg.mobile.EngineBridge JNI symbols
 option(GNUBG_BUILD_JNI "Build libgnubg_mobile.so shared library with JNI bridge" ON)
 if(GNUBG_BUILD_JNI)
-    add_library(gnubg_mobile SHARED "${CMAKE_CURRENT_SOURCE_DIR}/gnubg_jni.c")
+    add_library(gnubg_mobile SHARED
+        "${CMAKE_CURRENT_SOURCE_DIR}/gnubg_jni.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/gnubg_turbo.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/turbo_rollout.cpp"
+    )
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/turbo_rollout.cpp" PROPERTIES
+        COMPILE_OPTIONS "-O3;-fno-exceptions;-fno-rtti;-fno-math-errno;-Wno-unused-parameter;-Wno-sign-compare"
+    )
+    set_target_properties(gnubg_mobile PROPERTIES LINKER_LANGUAGE C)
     target_link_libraries(gnubg_mobile PRIVATE gnubg_core)
     if(ANDROID)
         target_link_options(gnubg_mobile PRIVATE "-Wl,-z,max-page-size=16384")

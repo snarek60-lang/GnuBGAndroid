@@ -83,6 +83,24 @@ Java_com_gnubg_mobile_EngineBridge_nativeBestMove(JNIEnv *env, jclass clazz, jin
 }
 
 GNUBG_JNI_EXPORT jstring JNICALL
+Java_com_gnubg_mobile_EngineBridge_nativeBestMoveTurbo(
+    JNIEnv *env, jclass clazz, jstring jPosId,
+    jint d1, jint d2, jint topK, jint numTrials, jint timeBudgetMs) {
+    (void)clazz;
+    const char *pos_id = NULL;
+    if (jPosId) {
+        pos_id = (*env)->GetStringUTFChars(env, jPosId, NULL);
+        if (!pos_id) return (*env)->NewStringUTF(env, "{\"error\":\"pos_id_failed\"}");
+    }
+    char buf[GNUBG_TURBO_JSON_CAP];
+    int rc = gnubg_best_move_turbo(pos_id, (int)d1, (int)d2,
+                                   (int)topK, (int)numTrials, (int)timeBudgetMs,
+                                   buf, (int)sizeof(buf));
+    if (pos_id) (*env)->ReleaseStringUTFChars(env, jPosId, pos_id);
+    return json_or_err(env, rc == 0, buf, "{\"error\":\"best_move_turbo_failed\"}");
+}
+
+GNUBG_JNI_EXPORT jstring JNICALL
 Java_com_gnubg_mobile_EngineBridge_nativeGetState(JNIEnv *env, jclass clazz) {
     (void)clazz;
     char buf[GNUBG_STATE_JSON_CAP];

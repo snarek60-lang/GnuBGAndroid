@@ -8,33 +8,59 @@
 </head>
 <body>
   <div id="root">
-    <div id="board-wrap">
-      <canvas id="board-canvas"></canvas>
-      <div id="overlay" role="dialog" aria-modal="true">
-        <div id="overlay-box">
-          <div id="overlay-title">Партия окончена</div>
-          <div id="overlay-sub"></div>
-          <button id="btn-overlay-new" class="primary" type="button">Новый матч</button>
+    <div id="main-col">
+      <header id="top-bar">
+        <div class="tb-score-wrap">
+          <span id="score-text">Ч: 0 — Б: 0</span>
+          <span id="score-goal">до 5</span>
+        </div>
+        <div class="tb-stat">
+          <span class="tb-chip w">Б: <b id="off-w">0/15</b></span>
+          <span class="tb-chip b">Ч: <b id="off-b">0/15</b></span>
+        </div>
+        <div class="tb-pip">
+          <span id="pip-text">Pip: Б 167 · Ч 167</span>
+          <span id="pip-delta">0</span>
+        </div>
+        <select id="sel-theme" aria-label="Тема доски">
+          <option value="walnut">Walnut</option>
+          <option value="emerald">Emerald</option>
+          <option value="obsidian">Obsidian</option>
+        </select>
+      </header>
+      <div id="play-row">
+        <div id="board-wrap">
+          <canvas id="board-canvas"></canvas>
+          <div id="overlay" role="dialog" aria-modal="true">
+            <div id="overlay-box">
+              <div id="overlay-title">Партия окончена</div>
+              <div id="overlay-sub"></div>
+              <button id="btn-overlay-new" class="primary" type="button">Новый матч</button>
+            </div>
+          </div>
+        </div>
+        <div id="eval-bar" title="Шансы белых">
+          <div id="eval-mid"></div>
+          <div id="eval-fill"></div>
         </div>
       </div>
     </div>
-    <div id="eval-bar" title="Шансы белых">
-      <div id="eval-fill"></div>
-    </div>
     <aside id="side">
-      <div id="score-card" class="card">
-        <div id="score-text">Ч: 0 – Б: 0 / до 5</div>
-      </div>
       <div class="card">
         <div id="turn-pill"><span id="turn-dot"></span><span id="turn-badge">—</span></div>
         <div id="status-text">Загрузка движка...</div>
       </div>
+      <div id="eval-card" class="card">
+        <div id="eval-eq">Eq: —</div>
+        <div id="eval-probs">Победа: — | Марс: — | Кокс: —</div>
+      </div>
+      <div id="hint-panel" class="card hidden">
+        <div class="hint-head"><span>Анализ (Топ-5)</span><button id="btn-hint-close" type="button">✕</button></div>
+        <div id="hint-list"></div>
+      </div>
       <div id="ai-log-card" class="card">
         <div class="log-lbl">Последний ход ИИ</div>
         <div id="ai-log">—</div>
-      </div>
-      <div class="card">
-        <div id="eval-text">Eq: —<br />Win: — | G: — | BG: —</div>
       </div>
       <div class="ctrl-grid">
         <button id="btn-roll" class="primary full" type="button" disabled>Бросить</button>
@@ -43,12 +69,13 @@
         <button id="btn-new" class="full" type="button">Новая игра</button>
       </div>
       <div class="setting-col">
-        <select id="sel-ply" aria-label="Глубина ИИ">
+        <select id="sel-ply" aria-label="Уровень ИИ">
+          <option value="turbo" selected>Turbo (6T Rollout)</option>
           <option value="0">0-ply (Клуб)</option>
           <option value="1">1-ply (Эксперт)</option>
-          <option value="2" selected>2-ply (World Class)</option>
+          <option value="2">2-ply (World Class)</option>
           <option value="3">3-ply (Grandmaster)</option>
-          <option value="4">4-ply (Максимум / Supremo)</option>
+          <option value="4">4-ply (Supremo)</option>
         </select>
         <div class="setting-row">
           <select id="sel-match" aria-label="Длина матча">
@@ -67,12 +94,15 @@
       </div>
     </aside>
   </div>
+  <script src="themes.js"></script>
+  <script src="stats.js"></script>
   <script src="audio.js"></script>
   <script src="bridge.js"></script>
   <script src="board_tex.js"></script>
   <script src="anim.js"></script>
   <script src="board_render.js"></script>
   <script src="game_state.js"></script>
+  <script src="analysis_ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

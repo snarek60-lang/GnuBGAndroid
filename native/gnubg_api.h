@@ -21,6 +21,7 @@ extern "C" {
 /* Recommended JSON buffer capacities */
 #define GNUBG_STATE_JSON_CAP 4096
 #define GNUBG_EVAL_JSON_CAP  2048
+#define GNUBG_TURBO_JSON_CAP 4096
 #define GNUBG_MOVES_JSON_CAP 131072
 
 /*
@@ -83,6 +84,16 @@ int gnubg_evaluate_position(int n_plies, char *out_json, int out_cap);
 int gnubg_best_move(int n_plies, char *out_json, int out_cap);
 
 /*
+ * Find the best legal move using parallel CRN mini-rollouts over the top-K
+ * candidates from GNUbg FindnSaveBestMoves. Implemented in libgnubg_mobile.so
+ * (gnubg_turbo.c + turbo_rollout.cpp), keeping libgnubg_core.a pure C.
+ * Pass pos_id = NULL/"" and d1=d2=0 to use the current session board and dice.
+ */
+int gnubg_best_move_turbo(const char *pos_id, int d1, int d2,
+                          int top_k, int num_trials, int time_budget_ms,
+                          char *out_json, int out_cap);
+
+/*
  * Serialize complete game & board snapshot to JSON:
  * includes turn, dice, game_over, winner, win_type, match_len, score, cube,
  * board_on_roll[25], board_opponent[25], player0[25], player1[25], borne_off[2], pips[2].
@@ -115,6 +126,8 @@ typedef struct {
     TanBoard board;  /* board[1] = player on roll (turn), board[0] = opponent */
 } gnubg_session_t;
 
+gnubg_session_t *gnubg_internal_lock_session(void);
+void gnubg_internal_unlock_session(void);
 int gnubg_json_write_state(const gnubg_session_t *s, char *out, int cap);
 int gnubg_json_write_moves(const gnubg_session_t *s, const movelist *ml, char *out, int cap);
 int gnubg_json_write_eval(int turn, int plies, const float ar[7], float cf_eq, float mwc, char *out, int cap);
