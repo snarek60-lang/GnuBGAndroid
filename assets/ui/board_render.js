@@ -18,7 +18,6 @@
   function drawArrow(ctx, a, b, color, width, alpha) {
     var ang = Math.atan2(b.y - a.y, b.x - a.x), head = width * 2.4 + 4;
     ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.globalAlpha = alpha;
-    // Crisp dark outline (no shadowBlur for locked 120 FPS)
     ctx.strokeStyle = "rgba(10,8,6,0.72)"; ctx.lineWidth = width + 2.8;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x - Math.cos(ang) * 5, b.y - Math.sin(ang) * 5); ctx.stroke();
     ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width;
@@ -63,7 +62,7 @@
       var n0 = p0[sIdx], n1 = p1[23 - sIdx], pl = n0 > 0 ? 0 : (n1 > 0 ? 1 : -1), cnt = pl === 0 ? n0 : (pl === 1 ? n1 : 0);
       if (cnt <= 0) continue;
       var gm = tex.slotGeom(L, sIdx), step = stackStep(L, cnt), drawn = Math.min(cnt, 5);
-      for (var c = 0; c < drawn; c++) tex.drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 3 + c * step), L.r, pl, c === drawn - 1 && cnt > 5 ? cnt : 0, 0);
+      for (var c = 0; c < drawn; c++) tex.drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 3 + c * step), L.r, pl, c === drawn - 1 && cnt > 5 ? cnt : 0, 0, dpr);
       var actPt = fromVis(sIdx, turn), topY = gm.yBase + gm.dir * (L.r + 3 + (drawn - 1) * step);
       if (pl === turn && session && !af.board && session.selected === actPt) drawRing(ctx, gm.cx, topY, L.r + 2.5, "#f0b429", 3);
       else if (pl === turn && sources.indexOf(actPt) >= 0 && session && session.selected === null) drawRing(ctx, gm.cx, topY, L.r + 1.8, "rgba(74,222,128,0.88)", 2.2);
@@ -71,24 +70,25 @@
 
     if (p0[24] > 0) {
       var by0 = L.botY - L.innerH * 0.24;
-      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0, 0);
+      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0, 0, dpr);
       if (turn === 0 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9 + 2.5, "#f0b429", 3);
     }
     if (p1[24] > 0) {
       var by1 = L.topY + L.innerH * 0.24;
-      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0, 0);
+      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0, 0, dpr);
       if (turn === 1 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9 + 2.5, "#f0b429", 3);
     }
 
+    // LEFT bear-off tray: crisp single source of Pip Count (no duplicate in top bar)
     tex.drawTrayChips(ctx, L, off[0], 0);
     tex.drawTrayChips(ctx, L, off[1], 1);
-    ctx.fillStyle = theme.trayLabel; ctx.font = "800 " + Math.max(10, Math.round(L.trayW * 0.29)) + "px ui-monospace,monospace";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.trayLabel; ctx.font = "800 " + Math.max(10, Math.round(L.trayW * 0.26)) + "px ui-monospace,monospace";
     ctx.fillText("Б:" + off[0], L.trayX + L.trayW * 0.5, L.topY + 13);
     ctx.fillText("Ч:" + off[1], L.trayX + L.trayW * 0.5, L.botY - 13);
-    ctx.fillStyle = theme.pipLabel;
-    ctx.fillText(state.pips[0] + "p", L.trayX + L.trayW * 0.5, L.midY - 10);
-    ctx.fillText(state.pips[1] + "p", L.trayX + L.trayW * 0.5, L.midY + 11);
+    ctx.fillStyle = theme.pipLabel; ctx.font = "900 " + Math.max(11, Math.round(L.trayW * 0.30)) + "px ui-monospace,monospace";
+    ctx.fillText((state.pips ? state.pips[0] : 167) + "p", L.trayX + L.trayW * 0.5, L.midY - 11);
+    ctx.fillText((state.pips ? state.pips[1] : 167) + "p", L.trayX + L.trayW * 0.5, L.midY + 12);
 
     for (var ti = 0; ti < targets.length; ti++) {
       var info = targets[ti], tgt = info.to, multi = info.steps.length > 1;
@@ -121,23 +121,28 @@
         drawArrow(ctx, anchor(L, hintMove[hi], turn), anchor(L, hintMove[hi + 1], turn), hCol, 4.4, 0.94);
     }
 
+    // Dice with wide non-overlapping separation during rotation & smooth fade-in
     var dObj = af.diceAnim, dVals = dObj ? dObj.vals : state.dice, dPl = dObj ? dObj.player : turn;
     if (dVals && dVals[0] > 0) {
-      var ds = Math.min(L.ptW * 0.86, L.innerH * 0.145), dy = L.midY - ds * 0.5 + (dObj ? dObj.yOff : 0);
-      var dx = dPl === 0 ? L.rightX + L.ptW * 1.9 : L.leftX + L.ptW * 1.9;
+      var ds = Math.min(L.ptW * 0.84, L.innerH * 0.14), gap = Math.max(16, ds * 0.46) + (dObj ? dObj.spread : 0);
+      var midX = (dPl === 0 ? L.rightX : L.leftX) + L.ptW * 3;
       var rem = session && !dObj ? session.remDice.slice() : [dVals[0], dVals[1]];
       for (var di = 0; di < 2; di++) {
         var dv = dVals[di], rIdx = rem.indexOf(dv), used = session && !dObj ? rIdx < 0 : false;
         if (rIdx >= 0) rem.splice(rIdx, 1);
-        tex.drawDie(ctx, dx + di * (ds + 9), dy, ds, dv, dPl, used, dObj ? (di === 0 ? dObj.rot0 : dObj.rot1) : 0, dObj ? dObj.scale : 1);
+        var x = di === 0 ? (midX - ds - gap * 0.5) : (midX + gap * 0.5);
+        var y = L.midY - ds * 0.5 + (dObj ? (di === 0 ? dObj.yOff0 : dObj.yOff1) : 0);
+        tex.drawDie(ctx, x, y, ds, dv, dPl, used, dObj ? (di === 0 ? dObj.rot0 : dObj.rot1) : 0, dObj ? dObj.scale : 1, dObj ? dObj.alpha : 1);
       }
     }
     tex.drawCube(ctx, L.barX + L.barW * 0.5, L.midY, Math.min(L.barW * 0.72, L.innerH * 0.105), state.cube || 1);
 
+    // Flying checkers (attacker + delayed hit blot to bar) with volumetric sprite & arc lift
     for (var fi = 0; fi < af.flights.length; fi++) {
-      var fl = af.flights[fi], a0 = anchor(L, fl.fromPt, fl.player, p0, p1), a1 = anchor(L, fl.toPt, fl.player, p0, p1);
-      var arc = Math.sin(fl.t * Math.PI), liftH = Math.min(L.innerH * 0.13, 38) * (fl.arc || 1);
-      tex.drawChecker(ctx, a0.x + (a1.x - a0.x) * fl.t, a0.y + (a1.y - a0.y) * fl.t - arc * liftH, L.r, fl.player, 0, arc);
+      var fl = af.flights[fi]; if (!fl.visible) continue;
+      var a0 = anchor(L, fl.fromPt, fl.player, p0, p1), a1 = anchor(L, fl.toPt, fl.player, p0, p1);
+      var arc = Math.sin(fl.t * Math.PI), liftH = Math.min(L.innerH * 0.14, 42) * (fl.arc || 1);
+      tex.drawChecker(ctx, a0.x + (a1.x - a0.x) * fl.t, a0.y + (a1.y - a0.y) * fl.t - arc * liftH, L.r, fl.player, 0, arc, dpr);
     }
   }
 

@@ -14,9 +14,8 @@
     $("off-w").textContent = (off[0] || 0) + "/15";
     $("off-b").textContent = (off[1] || 0) + "/15";
     var pw = state.pips ? state.pips[0] : 167, pb = state.pips ? state.pips[1] : 167, diff = pw - pb;
-    $("pip-text").textContent = "Pip: Б " + pw + " · Ч " + pb;
     var elD = $("pip-delta");
-    elD.textContent = (diff > 0 ? "+" : "") + diff;
+    elD.textContent = "Δ " + (diff > 0 ? "+" : "") + diff;
     elD.className = diff > 0 ? "ahead" : (diff < 0 ? "behind" : "");
   }
 

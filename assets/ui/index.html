@@ -18,9 +18,8 @@
           <span class="tb-chip w">Б: <b id="off-w">0/15</b></span>
           <span class="tb-chip b">Ч: <b id="off-b">0/15</b></span>
         </div>
-        <div class="tb-pip">
-          <span id="pip-text">Pip: Б 167 · Ч 167</span>
-          <span id="pip-delta">0</span>
+        <div class="tb-pip" title="Разница пипов (Чёрные против Белых)">
+          <span id="pip-delta">Δ 0</span>
         </div>
         <select id="sel-theme" aria-label="Тема доски">
           <option value="walnut">Walnut</option>
@@ -106,6 +105,7 @@
   <script src="board_render.js"></script>
   <script src="game_state.js"></script>
   <script src="analysis_ui.js"></script>
+  <script src="select_ui.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

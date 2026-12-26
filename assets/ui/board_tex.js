@@ -1,12 +1,12 @@
 (function () {
   "use strict";
   var UI = (window.GnuUI = window.GnuUI || {});
+  var checkerCache = {};
 
-  // LEFT bear-off tray; White home 1..6 directly adjacent to LEFT tray
   function computeLayout(w, h) {
     var frame = Math.max(8, Math.round(Math.min(w, h) * 0.028)), numH = Math.max(13, Math.round(h * 0.048));
     var innerW = w - frame * 2, innerH = h - frame * 2 - numH * 2;
-    var trayGap = 4, trayW = innerW * 0.09, barW = innerW * 0.068;
+    var trayGap = 4, trayW = innerW * 0.095, barW = innerW * 0.068;
     var ptW = (innerW - trayW - trayGap - barW) / 12;
     var topY = frame + numH, botY = topY + innerH, triH = innerH * 0.43, r = Math.min(ptW * 0.44, triH / 5.35);
     var trayX = frame, leftX = trayX + trayW + trayGap, barX = leftX + ptW * 6, rightX = barX + barW;
@@ -25,11 +25,58 @@
     return UI.themes.buildOffscreen(L, dpr);
   }
 
+  // Offscreen volumetric checker sprite cache (single drawImage per checker at 120 FPS)
+  function getCheckerSprite(player, r, dpr) {
+    var t = UI.themes.get(), qr = Math.max(8, Math.round(r * 2) / 2), sd = Math.min(dpr || 1, 2);
+    var key = t.id + "|" + player + "|" + qr + "@" + sd;
+    if (checkerCache[key]) return checkerCache[key];
+    var keys = Object.keys(checkerCache);
+    if (keys.length > 24) { checkerCache = {}; }
+
+    var pad = Math.ceil(qr * 0.35 + 4), half = qr + pad, size = Math.ceil(half * 2);
+    var off = document.createElement("canvas");
+    off.width = Math.round(size * sd); off.height = Math.round(size * sd);
+    var c = off.getContext("2d"); c.setTransform(sd, 0, 0, sd, 0, 0);
+    var cx = half, cy = half, p = player === 0 ? t.chipW : t.chipB;
+
+    // Outer beveled rim + main radial body
+    var rim = c.createLinearGradient(cx - qr, cy - qr, cx + qr, cy + qr);
+    rim.addColorStop(0, p[0]); rim.addColorStop(0.45, p[2]); rim.addColorStop(1, p[4]);
+    c.beginPath(); c.arc(cx, cy, qr, 0, Math.PI * 2); c.fillStyle = rim; c.fill();
+    c.lineWidth = Math.max(1, qr * 0.06); c.strokeStyle = p[4]; c.stroke();
+
+    var ir = qr * 0.87;
+    var body = c.createRadialGradient(cx - ir * 0.32, cy - ir * 0.34, ir * 0.06, cx, cy, ir * 1.1);
+    body.addColorStop(0, p[0]); body.addColorStop(0.54, p[1]); body.addColorStop(0.88, p[2]); body.addColorStop(1, p[3]);
+    c.beginPath(); c.arc(cx, cy, ir, 0, Math.PI * 2); c.fillStyle = body; c.fill();
+
+    // Recessed inner dish for physical 3D volume
+    var dr = qr * 0.68;
+    var dish = c.createRadialGradient(cx + dr * 0.25, cy + dr * 0.28, dr * 0.05, cx, cy, dr * 1.05);
+    dish.addColorStop(0, player === 0 ? "rgba(255,255,255,0.34)" : "rgba(255,242,218,0.12)");
+    dish.addColorStop(0.75, player === 0 ? "rgba(130,102,68,0.12)" : "rgba(0,0,0,0.36)");
+    dish.addColorStop(1, player === 0 ? "rgba(92,68,40,0.3)" : "rgba(0,0,0,0.52)");
+    c.beginPath(); c.arc(cx, cy, dr, 0, Math.PI * 2); c.fillStyle = dish; c.fill();
+
+    // Lathe-turned concentric grooves
+    c.lineWidth = Math.max(0.8, qr * 0.042);
+    c.strokeStyle = player === 0 ? "rgba(105,78,48,0.36)" : "rgba(235,204,166,0.2)";
+    c.beginPath(); c.arc(cx, cy, qr * 0.72, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = player === 0 ? "rgba(255,255,255,0.78)" : "rgba(255,238,208,0.3)";
+    c.lineWidth = Math.max(1.0, qr * 0.065);
+    c.beginPath(); c.arc(cx, cy, qr * 0.81, Math.PI * 1.05, Math.PI * 1.85); c.stroke();
+    c.beginPath(); c.arc(cx, cy, qr * 0.52, Math.PI * 1.12, Math.PI * 1.78); c.stroke();
+
+    var entry = { canvas: off, half: half };
+    checkerCache[key] = entry;
+    return entry;
+  }
+
   function drawTrayChips(ctx, L, count, player) {
     if (!count || count <= 0) return;
     var t = UI.themes.get(), n = Math.min(count, 15);
     var pad = Math.max(4, L.trayW * 0.12), w = L.trayW - pad * 2;
-    var h = Math.min(7.5, Math.max(3.2, (L.innerH * 0.34 - 6) / 15)), gap = 1.4, x = L.trayX + pad;
+    var h = Math.min(7.5, Math.max(3.2, (L.innerH * 0.34 - 8) / 15)), gap = 1.4, x = L.trayX + pad;
     var cw = t.chipW, cb = t.chipB;
     for (var i = 0; i < n; i++) {
       var y = player === 0 ? (L.topY + 26 + i * (h + gap)) : (L.botY - 26 - h - i * (h + gap));
@@ -41,32 +88,26 @@
     }
   }
 
-  function drawChecker(ctx, cx, cy, r, player, countLabel, lift) {
-    var t = UI.themes.get(), p = player === 0 ? t.chipW : t.chipB;
-    var lf = lift || 0, rr = r * (1 + lf * 0.08);
-    ctx.beginPath(); ctx.ellipse(cx + 0.9 + lf * 4.5, cy + 2.4 + lf * 10, rr, rr * 0.95, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(10,6,4," + (0.42 - lf * 0.14).toFixed(2) + ")"; ctx.fill();
-    var g = ctx.createRadialGradient(cx - rr * 0.34, cy - rr * 0.36, rr * 0.08, cx, cy, rr * 1.05);
-    g.addColorStop(0, p[0]); g.addColorStop(0.55, p[1]); g.addColorStop(0.88, p[2]); g.addColorStop(1, p[3]);
-    ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = Math.max(1.2, rr * 0.08); ctx.strokeStyle = p[4]; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, rr * 0.72, 0, Math.PI * 2); ctx.lineWidth = Math.max(0.9, rr * 0.05);
-    ctx.strokeStyle = player === 0 ? "rgba(90,68,42,0.36)" : "rgba(235,204,166,0.22)"; ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx, cy, rr * 0.56, Math.PI * 1.06, Math.PI * 1.84); ctx.lineWidth = Math.max(1, rr * 0.075);
-    ctx.strokeStyle = player === 0 ? "rgba(255,255,255,0.72)" : "rgba(255,235,208,0.26)"; ctx.stroke();
+  function drawChecker(ctx, cx, cy, r, player, countLabel, lift, dpr) {
+    var lf = lift || 0, rr = r * (1 + lf * 0.1);
+    var sp = getCheckerSprite(player, r, dpr || Math.min(window.devicePixelRatio || 1, 2));
+    var scale = rr / r, dh = sp.half * scale;
+    ctx.beginPath(); ctx.ellipse(cx + 1.0 + lf * 5.0, cy + 2.6 + lf * 11.5, rr * 1.01, rr * 0.94, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(10,6,4," + (0.44 - lf * 0.16).toFixed(2) + ")"; ctx.fill();
+    ctx.drawImage(sp.canvas, cx - dh, cy - dh, dh * 2, dh * 2);
     if (countLabel) {
       ctx.fillStyle = player === 0 ? "#24170c" : "#faf0dc";
-      ctx.font = "800 " + Math.round(rr * 0.92) + "px system-ui,sans-serif";
+      ctx.font = "800 " + Math.round(rr * 0.9) + "px system-ui,sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(countLabel), cx, cy + 0.5);
     }
   }
 
-  function drawDie(ctx, x, y, s, val, player, dimmed, rot, scale) {
+  function drawDie(ctx, x, y, s, val, player, dimmed, rot, scale, alpha) {
     ctx.save(); ctx.translate(x + s * 0.5, y + s * 0.5);
     if (rot) ctx.rotate(rot); if (scale && scale !== 1) ctx.scale(scale, scale);
-    ctx.globalAlpha = dimmed ? 0.34 : 1;
+    ctx.globalAlpha = (alpha !== undefined ? alpha : 1) * (dimmed ? 0.34 : 1);
     ctx.fillStyle = "rgba(10,6,4,0.44)";
-    ctx.beginPath(); ctx.roundRect(-s * 0.46, -s * 0.42, s, s, s * 0.22); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-s * 0.45, -s * 0.41, s, s, s * 0.22); ctx.fill();
     var dg = ctx.createLinearGradient(-s * 0.5, -s * 0.5, s * 0.5, s * 0.5);
     if (player === 0) { dg.addColorStop(0, "#fffdf6"); dg.addColorStop(0.55, "#f0e3cc"); dg.addColorStop(1, "#c8b28c"); }
     else { dg.addColorStop(0, "#5c483a"); dg.addColorStop(0.55, "#2b2019"); dg.addColorStop(1, "#120c09"); }

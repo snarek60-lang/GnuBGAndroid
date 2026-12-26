@@ -103,7 +103,7 @@
       setStatus("ИИ думает (" + lbl + ")..."); render();
       var best = await queryBestMove(false); if (myGen !== gen) return;
       panel.updateEval(best);
-      elAiLog.textContent = "ИИ: " + turnApi.formatMove(best ? best.move : null) + (best && best.elapsed_ms ? (" · " + best.elapsed_ms + "ms") : "");
+      elAiLog.textContent = turnApi.formatMove(best ? best.move : null) + (best && best.elapsed_ms ? (" · " + best.elapsed_ms + "ms") : "");
       if (best && best.move && best.move[0] >= 0) {
         var ok = await anim.animateSequence(state, best.move, state.turn, function (st, i, tot, hit) {
           sfx(hit ? "hit" : "move"); setStatus("ИИ (" + (i + 1) + "/" + tot + "): " + fmtPt(st.fromPt) + "/" + fmtPt(st.toPt));
@@ -169,8 +169,8 @@
         if (srcA[hop.from] > 0) srcA[hop.from] -= 1; if (isHit) oppA[23 - hop.to] = 0;
         var st = session.pushStep(hop.from, hop.to); if (!st) break;
         sfx(st.hit ? "hit" : "move"); render();
-        if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: 500 }, render)) || myGen !== gen) return;
-        if (i < chain.length - 1) await wait(150); if (myGen !== gen) return;
+        if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: chain.length > 2 ? 360 : 420 }, render)) || myGen !== gen) return;
+        if (i < chain.length - 1) await wait(st.hit ? 200 : (chain.length > 2 ? 120 : 145)); if (myGen !== gen) return;
       }
       if (session.isComplete()) { await commitMove(session.toMoves8(), myGen, true); return; }
       busy = false; autoSelectBar(); render(); return;
@@ -180,7 +180,8 @@
 
   async function boot() {
     selTheme.value = themes.currentId();
-    selTheme.addEventListener("change", function () { themes.set(selTheme.value); render(); });
+    if (UI.select) UI.select.enhanceAll();
+    selTheme.addEventListener("change", function () { themes.set(selTheme.value); if (UI.select) UI.select.syncAll(); render(); });
     btnHintClose.addEventListener("click", function () { panel.hideHintPanel(); hintMove = null; hintColor = null; render(); });
     btnNew.addEventListener("click", function () { startNewGame(true); }); btnOvNew.addEventListener("click", function () { startNewGame(btnOvNew.dataset.next !== "1"); });
     btnRoll.addEventListener("click", function () { if (!busy && ready && state && !state.game_over && state.dice[0] === 0 && !isAiTurn()) performRoll(gen); });

@@ -5,6 +5,7 @@
   var active = { board: null, flights: [], stepHl: null, diceAnim: null };
 
   function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeOutBack(t) { var c = 1.15; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }
   function clamp01(t) { return t < 0 ? 0 : (t > 1 ? 1 : t); }
   function cloneArr(a) { return a ? a.slice() : new Array(25).fill(0); }
 
@@ -35,8 +36,14 @@
       active.flights = flights; active.stepHl = hl || null; active.board = boardOverride || null;
       function tick(now) {
         if (myTok !== runToken) { resolve(false); return; }
-        var p = clamp01((now - t0) / durationMs), e = easeOutCubic(p);
-        for (var i = 0; i < active.flights.length; i++) active.flights[i].t = e;
+        var p = clamp01((now - t0) / durationMs);
+        for (var i = 0; i < active.flights.length; i++) {
+          var fl = active.flights[i], d = fl.delay || 0, sp = fl.span || (1 - d);
+          var lp = clamp01((p - d) / sp);
+          fl.t = easeOutCubic(lp);
+          fl.raw = lp;
+          fl.visible = (p >= d) || !!fl.waitVisible;
+        }
         onRender();
         if (p < 1) { rafId = requestAnimationFrame(tick); }
         else { rafId = 0; active.flights = []; active.stepHl = null; active.board = null; onRender(); resolve(true); }
@@ -46,9 +53,20 @@
   }
 
   function animateStep(opts, onRender) {
-    var dur = opts.duration || 500;
-    var fl = [{ player: opts.player, fromPt: opts.fromPt, toPt: opts.toPt, t: 0, arc: 1 }];
-    if (opts.hit) fl.push({ player: opts.player ^ 1, fromPt: 23 - opts.toPt, toPt: 24, t: 0, arc: 0.78 });
+    var baseDur = opts.duration || 420;
+    var hasHit = !!opts.hit;
+    var dur = hasHit ? Math.round(baseDur * 1.28) : baseDur;
+    var fl = [{
+      player: opts.player, fromPt: opts.fromPt, toPt: opts.toPt,
+      t: 0, raw: 0, arc: 1, delay: 0, span: hasHit ? 0.68 : 1, visible: true, waitVisible: true
+    }];
+    if (hasHit) {
+      // Hold hit blot visibly on its point until struck, then launch it in a clean arc to the bar
+      fl.push({
+        player: opts.player ^ 1, fromPt: 23 - opts.toPt, toPt: 24,
+        t: 0, raw: 0, arc: 1.28, delay: 0.42, span: 0.58, visible: true, waitVisible: true
+      });
+    }
     return runFlight(dur, fl, { player: opts.player, fromPt: opts.fromPt, toPt: opts.toPt }, opts.boardSnap || null, onRender);
   }
 
@@ -63,6 +81,7 @@
     if (move8) {
       for (var i = 0; i < 8 && move8[i] >= 0; i += 2) steps.push({ fromPt: move8[i], toPt: move8[i + 1] });
     }
+    var isMulti = steps.length > 2;
     for (var s = 0; s < steps.length; s++) {
       if (myTok !== runToken) return false;
       var st = steps[s];
@@ -79,37 +98,42 @@
 
       var ok = await animateStep({
         fromPt: st.fromPt, toPt: st.toPt, player: player, hit: isHit,
-        boardSnap: { p0: flySnapP0, p1: flySnapP1, off: flySnapOff }, duration: 520
+        boardSnap: { p0: flySnapP0, p1: flySnapP1, off: flySnapOff },
+        duration: isMulti ? 360 : 420
       }, onRender);
       if (!ok) return false;
 
-      // Hold updated board snapshot during pause and after final submove (no snapback)
       active.board = { p0: cloneArr(p0), p1: cloneArr(p1), off: off.slice() };
       onRender();
-      if (s < steps.length - 1 && !(await waitToken(300, myTok))) return false;
+      // Gentle stagger between steps (longer for hits, snappier on doubles)
+      if (s < steps.length - 1 && !(await waitToken(isHit ? 210 : (isMulti ? 125 : 170), myTok))) return false;
     }
     active.stepHl = null; onRender();
     return true;
   }
 
   function animateDice(finalDice, player, onRender) {
-    var myTok = runToken, dur = 500;
+    var myTok = runToken, dur = 520;
     return new Promise(function (resolve) {
       var t0 = performance.now(), lastFace = 0;
       var faces = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
       function tick(now) {
         if (myTok !== runToken) { resolve(false); return; }
         var p = clamp01((now - t0) / dur);
-        if (now - lastFace > 68 && p < 0.84) {
+        if (now - lastFace > 62 && p < 0.8) {
           faces = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
           lastFace = now;
         }
-        var bounce = Math.sin(p * Math.PI) * 20 * (1 - p * 0.35);
-        var rot = (1 - easeOutCubic(p)) * (p < 0.5 ? 2.6 : -2.6) * Math.PI * 0.28;
-        var sc = 1 + Math.sin(p * Math.PI) * 0.16;
+        var settle = easeOutCubic(p), fadeIn = clamp01(p / 0.18);
+        var spread = (1 - settle) * 18;
+        var y0 = -Math.sin(p * Math.PI) * 26 * (1 - p * 0.35);
+        var y1 = -Math.sin(clamp01(p * 1.08) * Math.PI) * 21 * (1 - p * 0.35);
+        var rotEnv = (1 - settle) * (1 - p * 0.25);
+        var sc = 0.84 + 0.16 * easeOutBack(clamp01(p / 0.45)) + Math.sin(p * Math.PI) * 0.08;
         active.diceAnim = {
-          player: player, vals: p < 0.85 ? faces : finalDice,
-          yOff: -bounce, rot0: rot * (1 - p), rot1: -rot * 1.15 * (1 - p), scale: sc
+          player: player, vals: p < 0.82 ? faces : finalDice,
+          alpha: fadeIn, spread: spread, yOff0: y0, yOff1: y1,
+          rot0: rotEnv * Math.PI * 1.1, rot1: -rotEnv * Math.PI * 1.25, scale: sc
         };
         onRender();
         if (p < 1) { rafId = requestAnimationFrame(tick); }
