@@ -4,14 +4,23 @@
   // FIXED 1–24 layout: Player 0 (White, top bear-off), Player 1 (Black, bottom bear-off)
   function toVis(pt, player) { return player === 0 ? pt : 23 - pt; }
   function fromVis(slot, turn) { return turn === 0 ? slot : 23 - slot; }
-  function stackStep(L, cnt) { return Math.min(L.r * 1.94, (L.triH - L.r) / Math.max(4, Math.min(cnt, 5) - 1 || 1)); }
 
-  function anchor(L, pt, player, p0, p1) {
-    if (pt === 24) return { x: L.barX + L.barW * 0.5, y: player === 0 ? L.botY - L.innerH * 0.24 : L.topY + L.innerH * 0.24 };
+  // Dynamic stack step: generous for 1..3 checkers, smoothly compresses for 4..5+
+  function stackStep(L, cnt) {
+    if (cnt <= 1) return 0;
+    var n = Math.min(cnt, 5);
+    return Math.min(L.r * 1.94, (L.triH - L.r * 0.25) / (n - 1));
+  }
+
+  function barAnchor(L, player) {
+    return { x: L.barX + L.barW * 0.5, y: player === 0 ? L.botY - L.innerH * 0.24 : L.topY + L.innerH * 0.24 };
+  }
+
+  function slotPos(L, pt, player, idx, cnt) {
+    if (pt === 24) return barAnchor(L, player);
     if (pt < 0) return { x: L.trayX + L.trayW * 0.5, y: player === 0 ? L.topY + L.innerH * 0.2 : L.botY - L.innerH * 0.2 };
-    var slot = toVis(pt, player), g = UI.tex.slotGeom(L, slot);
-    var cnt = p0 && p1 ? (player === 0 ? p0[slot] : p1[23 - slot]) : 1;
-    var idx = Math.max(0, Math.min(cnt, 5) - 1), st = stackStep(L, Math.max(1, cnt));
+    var g = UI.tex.slotGeom(L, toVis(pt, player));
+    var st = stackStep(L, Math.max(1, cnt));
     return { x: g.cx, y: g.yBase + g.dir * (L.r + 3 + idx * st) };
   }
 
@@ -39,7 +48,8 @@
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     var ctx = canvas.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var tex = UI.tex, theme = UI.themes.get(), L = (layout = tex.computeLayout(rect.width, rect.height));
-    var af = UI.anim ? UI.anim.getFrame() : { board: null, flights: [], stepHl: null, diceAnim: null };
+    var af = UI.anim ? UI.anim.getFrame() : { board: null, flights: [], stepHl: null, diceAnim: null, animMove: null };
+    var am = af.animMove;
     ctx.drawImage(tex.buildBackground(L, dpr), 0, 0, L.w, L.h);
     if (!state) return;
 
@@ -47,41 +57,57 @@
     var p0 = af.board ? af.board.p0 : (session ? (turn === 0 ? session.active : session.opp) : state.player0);
     var p1 = af.board ? af.board.p1 : (session ? (turn === 1 ? session.active : session.opp) : state.player1);
     var off = af.board ? af.board.off : (session ? session.off : state.borne_off);
-    var sources = session && !af.board ? session.getSources() : [];
-    var targets = session && !af.board && session.selected !== null ? session.getTargetsInfoFrom(session.selected) : [];
+    var sources = session && !af.board && !am ? session.getSources() : [];
+    var targets = session && !af.board && !am && session.selected !== null ? session.getTargetsInfoFrom(session.selected) : [];
 
     if (af.stepHl) {
-      var sa = anchor(L, af.stepHl.fromPt, af.stepHl.player), ta = anchor(L, af.stepHl.toPt, af.stepHl.player);
-      ctx.save(); ctx.globalAlpha = 0.25;
+      var sa = slotPos(L, af.stepHl.fromPt, af.stepHl.player, 0, 1);
+      var ta = slotPos(L, af.stepHl.toPt, af.stepHl.player, Math.max(0, Math.min(am ? am.newTo : 1, 5) - 1), am ? am.newTo : 1);
+      ctx.save(); ctx.globalAlpha = 0.24;
       ctx.fillStyle = "#c98b2e"; ctx.beginPath(); ctx.arc(sa.x, sa.y, L.r * 1.12, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#2b8a57"; ctx.beginPath(); ctx.arc(ta.x, ta.y, L.r * 1.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
+    // Checkers on all 24 points with smooth compression/expansion on from & to during flight
     for (var sIdx = 0; sIdx < 24; sIdx++) {
       var n0 = p0[sIdx], n1 = p1[23 - sIdx], pl = n0 > 0 ? 0 : (n1 > 0 ? 1 : -1), cnt = pl === 0 ? n0 : (pl === 1 ? n1 : 0);
       if (cnt <= 0) continue;
-      var gm = tex.slotGeom(L, sIdx), step = stackStep(L, cnt), drawn = Math.min(cnt, 5);
-      for (var c = 0; c < drawn; c++) tex.drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 3 + c * step), L.r, pl, c === drawn - 1 && cnt > 5 ? cnt : 0, 0, dpr);
-      var actPt = fromVis(sIdx, turn), topY = gm.yBase + gm.dir * (L.r + 3 + (drawn - 1) * step);
-      if (pl === turn && session && !af.board && session.selected === actPt) drawRing(ctx, gm.cx, topY, L.r + 2.5, "#f0b429", 3);
-      else if (pl === turn && sources.indexOf(actPt) >= 0 && session && session.selected === null) drawRing(ctx, gm.cx, topY, L.r + 1.8, "rgba(74,222,128,0.88)", 2.2);
+      var plPt = toVis(sIdx, pl);
+      if (am && am.hit && pl !== am.player && plPt === 23 - am.toPt) continue; /* blot drawn by delayed hit flight */
+
+      var oldC = cnt, newC = cnt, drawCnt = cnt, badgeCnt = cnt;
+      if (am && pl === am.player && plPt === am.fromPt) {
+        oldC = am.oldFrom; newC = am.newFrom; drawCnt = newC; badgeCnt = newC;
+      } else if (am && pl === am.player && plPt === am.toPt) {
+        oldC = am.oldTo; newC = am.newTo; drawCnt = oldC; badgeCnt = oldC;
+      }
+      if (drawCnt <= 0) continue;
+
+      var gm = tex.slotGeom(L, sIdx), drawn = Math.min(drawCnt, 5);
+      var st0 = stackStep(L, Math.max(1, oldC)), st1 = stackStep(L, Math.max(1, newC));
+      var st = st0 + (st1 - st0) * (am ? am.t : 0);
+      for (var c = 0; c < drawn; c++) {
+        var lbl = (c === drawn - 1 && badgeCnt > 5) ? badgeCnt : 0;
+        tex.drawChecker(ctx, gm.cx, gm.yBase + gm.dir * (L.r + 3 + c * st), L.r, pl, lbl, 0, dpr);
+      }
+      var actPt = fromVis(sIdx, turn), topY = gm.yBase + gm.dir * (L.r + 3 + (drawn - 1) * st);
+      if (pl === turn && session && !am && session.selected === actPt) drawRing(ctx, gm.cx, topY, L.r + 2.5, "#f0b429", 3);
+      else if (pl === turn && sources.indexOf(actPt) >= 0 && session && !am && session.selected === null) drawRing(ctx, gm.cx, topY, L.r + 1.8, "rgba(74,222,128,0.88)", 2.2);
     }
 
-    if (p0[24] > 0) {
-      var by0 = L.botY - L.innerH * 0.24;
-      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9, 0, p0[24] > 1 ? p0[24] : 0, 0, dpr);
-      if (turn === 0 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by0, L.r * 0.9 + 2.5, "#f0b429", 3);
-    }
-    if (p1[24] > 0) {
-      var by1 = L.topY + L.innerH * 0.24;
-      tex.drawChecker(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9, 1, p1[24] > 1 ? p1[24] : 0, 0, dpr);
-      if (turn === 1 && session && !af.board && session.selected === 24) drawRing(ctx, L.barX + L.barW * 0.5, by1, L.r * 0.9 + 2.5, "#f0b429", 3);
-    }
+    // Bar checkers (White enters bottom-left, Black enters top-left)
+    [0, 1].forEach(function (bp) {
+      var bc = bp === 0 ? p0[24] : p1[24];
+      if (am && am.player === bp && am.fromPt === 24) bc = am.newFrom;
+      if (bc <= 0) return;
+      var ba = barAnchor(L, bp);
+      tex.drawChecker(ctx, ba.x, ba.y, L.r * 0.9, bp, bc > 1 ? bc : 0, 0, dpr);
+      if (turn === bp && session && !am && session.selected === 24) drawRing(ctx, ba.x, ba.y, L.r * 0.9 + 2.5, "#f0b429", 3);
+    });
 
-    // LEFT bear-off tray: crisp single source of Pip Count (no duplicate in top bar)
-    tex.drawTrayChips(ctx, L, off[0], 0);
-    tex.drawTrayChips(ctx, L, off[1], 1);
+    // LEFT bear-off tray: crisp single source of Pip Count
+    tex.drawTrayChips(ctx, L, off[0], 0); tex.drawTrayChips(ctx, L, off[1], 1);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = theme.trayLabel; ctx.font = "800 " + Math.max(10, Math.round(L.trayW * 0.26)) + "px ui-monospace,monospace";
     ctx.fillText("Б:" + off[0], L.trayX + L.trayW * 0.5, L.topY + 13);
@@ -117,11 +143,12 @@
 
     if (hintMove && hintMove[0] >= 0) {
       var hCol = hintColor || "#f59e0b";
-      for (var hi = 0; hi < 8 && hintMove[hi] >= 0; hi += 2)
-        drawArrow(ctx, anchor(L, hintMove[hi], turn), anchor(L, hintMove[hi + 1], turn), hCol, 4.4, 0.94);
+      for (var hi = 0; hi < 8 && hintMove[hi] >= 0; hi += 2) {
+        var h0 = slotPos(L, hintMove[hi], turn, 0, 1), h1 = slotPos(L, hintMove[hi + 1], turn, 0, 1);
+        drawArrow(ctx, h0, h1, hCol, 4.4, 0.94);
+      }
     }
 
-    // Dice with wide non-overlapping separation during rotation & smooth fade-in
     var dObj = af.diceAnim, dVals = dObj ? dObj.vals : state.dice, dPl = dObj ? dObj.player : turn;
     if (dVals && dVals[0] > 0) {
       var ds = Math.min(L.ptW * 0.84, L.innerH * 0.14), gap = Math.max(16, ds * 0.46) + (dObj ? dObj.spread : 0);
@@ -137,12 +164,16 @@
     }
     tex.drawCube(ctx, L.barX + L.barW * 0.5, L.midY, Math.min(L.barW * 0.72, L.innerH * 0.105), state.cube || 1);
 
-    // Flying checkers (attacker + delayed hit blot to bar) with volumetric sprite & arc lift
+    // Flying checkers: exact start slot (oldFromCnt) -> exact final slot (newToCnt), zero jump at landing
     for (var fi = 0; fi < af.flights.length; fi++) {
       var fl = af.flights[fi]; if (!fl.visible) continue;
-      var a0 = anchor(L, fl.fromPt, fl.player, p0, p1), a1 = anchor(L, fl.toPt, fl.player, p0, p1);
+      var sIdx0 = Math.max(0, Math.min(fl.oldFromCnt || 1, 5) - 1);
+      var eIdx1 = Math.max(0, Math.min(fl.newToCnt || 1, 5) - 1);
+      var a0 = slotPos(L, fl.fromPt, fl.player, sIdx0, fl.oldFromCnt || 1);
+      var a1 = slotPos(L, fl.toPt, fl.player, eIdx1, fl.newToCnt || 1);
       var arc = Math.sin(fl.t * Math.PI), liftH = Math.min(L.innerH * 0.14, 42) * (fl.arc || 1);
-      tex.drawChecker(ctx, a0.x + (a1.x - a0.x) * fl.t, a0.y + (a1.y - a0.y) * fl.t - arc * liftH, L.r, fl.player, 0, arc, dpr);
+      var flyLbl = (fl.newToCnt > 5 && fl.toPt !== 24 && fl.t > 0.72) ? fl.newToCnt : 0;
+      tex.drawChecker(ctx, a0.x + (a1.x - a0.x) * fl.t, a0.y + (a1.y - a0.y) * fl.t - arc * liftH, L.r, fl.player, flyLbl, arc, dpr);
     }
   }
 

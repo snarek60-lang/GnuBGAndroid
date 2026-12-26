@@ -164,12 +164,20 @@
     if (chain && chain.length > 0) {
       var t = state.turn, myGen = gen; hintMove = null; hintColor = null; busy = true;
       for (var i = 0; i < chain.length; i++) {
-        var hop = chain[i], p0 = (t === 0 ? session.active : session.opp).slice(), p1 = (t === 1 ? session.active : session.opp).slice(), off = session.off.slice();
-        var srcA = t === 0 ? p0 : p1, oppA = t === 0 ? p1 : p0, isHit = hop.to >= 0 && hop.to <= 23 && oppA[23 - hop.to] === 1;
-        if (srcA[hop.from] > 0) srcA[hop.from] -= 1; if (isHit) oppA[23 - hop.to] = 0;
+        var hop = chain[i];
+        var preSnap = {
+          p0: (t === 0 ? session.active : session.opp).slice(),
+          p1: (t === 1 ? session.active : session.opp).slice(),
+          off: session.off.slice()
+        };
         var st = session.pushStep(hop.from, hop.to); if (!st) break;
-        sfx(st.hit ? "hit" : "move"); render();
-        if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, boardSnap: { p0: p0, p1: p1, off: off }, duration: chain.length > 2 ? 360 : 420 }, render)) || myGen !== gen) return;
+        var postSnap = {
+          p0: (t === 0 ? session.active : session.opp).slice(),
+          p1: (t === 1 ? session.active : session.opp).slice(),
+          off: session.off.slice()
+        };
+        sfx(st.hit ? "hit" : "move");
+        if (!(await anim.animateStep({ fromPt: st.from, toPt: st.to, player: t, hit: st.hit, preSnap: preSnap, postSnap: postSnap, duration: chain.length > 2 ? 360 : 420 }, render)) || myGen !== gen) return;
         if (i < chain.length - 1) await wait(st.hit ? 200 : (chain.length > 2 ? 120 : 145)); if (myGen !== gen) return;
       }
       if (session.isComplete()) { await commitMove(session.toMoves8(), myGen, true); return; }
