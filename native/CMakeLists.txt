@@ -88,8 +88,12 @@ if(GNUBG_BUILD_JNI)
         "${CMAKE_CURRENT_SOURCE_DIR}/gnubg_jni.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/gnubg_turbo.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/turbo_rollout.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/turbo_exact.cpp"
     )
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/turbo_rollout.cpp" PROPERTIES
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/turbo_rollout.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/turbo_exact.cpp"
+        PROPERTIES
         COMPILE_OPTIONS "-O3;-fno-exceptions;-fno-rtti;-fno-math-errno;-Wno-unused-parameter;-Wno-sign-compare"
     )
     set_target_properties(gnubg_mobile PROPERTIES LINKER_LANGUAGE C)

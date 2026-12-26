@@ -92,7 +92,7 @@ static void run_trial(const Shared *sh, TurboMoveList *ml, evalCache *cache, int
                 for (int i = 0; i < nm; ++i) {
                     turbo_position_from_key_swapped(cand, ml->items[i].key);
                     float ar_n[NUM_OUTPUTS]; eval_cached(cache, sh, cand, nt, ar_n);
-                    float eq = -Utility(ar_n, &sh->ci_pair[nt]);
+                    float eq = -UtilityME(ar_n, &sh->ci_pair[nt]);
                     if (eq > best_eq) { best_eq = eq; memcpy(best, cand, sizeof(best)); }
                 }
                 memcpy(board, best, sizeof(board)); turn = nt;
@@ -103,7 +103,7 @@ static void run_trial(const Shared *sh, TurboMoveList *ml, evalCache *cache, int
     float ar[NUM_OUTPUTS]; eval_cached(cache, sh, board, turn, ar);
     if (turn != sh->cand_turn) invert_eval(ar);
     TrialOut *o = &sh->outs[(size_t)c * (size_t)sh->num_trials + (size_t)t];
-    o->eq = Utility(ar, &sh->ci_pair[sh->cand_turn]);
+    o->eq = UtilityME(ar, &sh->ci_pair[sh->cand_turn]);
     o->w = ar[OUTPUT_WIN]; o->g = ar[OUTPUT_WINGAMMON]; o->bg = ar[OUTPUT_WINBACKGAMMON]; o->done = 1;
 }
 static void *worker_fn(void *arg) {

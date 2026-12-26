@@ -7,6 +7,7 @@
 #define GNUBG_INTERNAL_IMPL
 #include "gnubg_api.h"
 #include "turbo_rollout.hpp"
+#include "turbo_exact.hpp"
 
 #include <glib.h>
 #include <math.h>
@@ -78,7 +79,10 @@ int gnubg_best_move_turbo(const char *pos_id, int d1, int d2,
     }
 
     int k_lim = (top_k > 0) ? (top_k > 16 ? 16 : top_k) : 5;
-    int trials = (num_trials > 0) ? (num_trials < 16 ? 16 : (num_trials > 4096 ? 4096 : num_trials)) : 256;
+    int exact_mode = (num_trials <= 0);
+    int exact_depth = exact_mode ? (num_trials == -1 ? 1 : (num_trials <= -3 ? 3 : 2)) : 0;
+    if (exact_mode && exact_depth >= 3 && k_lim > 3) k_lim = 3;
+    int trials = exact_mode ? 36 : (num_trials < 16 ? 16 : (num_trials > 4096 ? 4096 : num_trials));
     int budget = (time_budget_ms > 0) ? (time_budget_ms > 60000 ? 60000 : time_budget_ms) : 0;
     int threads = resolve_threads();
     int use_cube = s->use_cube, cube = use_cube ? s->cube : 1;
@@ -102,10 +106,10 @@ int gnubg_best_move_turbo(const char *pos_id, int d1, int d2,
     tbuf_t jb = {out_json, out_cap, 0, 0};
     if (ml.cMoves == 0) {
         int64_t elapsed = now_ms() - t0;
-        tput(&jb, "{\"turn\":%d,\"count\":0,\"top_k\":0,\"trials\":0,\"threads\":1,\"elapsed_ms\":%lld,"
+        tput(&jb, "{\"turn\":%d,\"mode\":\"%s\",\"depth\":%d,\"count\":0,\"top_k\":0,\"trials\":0,\"threads\":1,\"elapsed_ms\":%lld,"
                   "\"move\":[-1,-1,-1,-1,-1,-1,-1,-1],\"mean_eq\":0.0,\"std_err\":0.0,"
                   "\"wins\":0.0,\"gammons\":0.0,\"backgammons\":0.0,\"trials_done\":0,\"candidates\":[]}",
-             s->turn, (long long)elapsed);
+             s->turn, exact_mode ? "exact" : "rollout", exact_depth, (long long)elapsed);
         g_free(ml.amMoves); gnubg_internal_unlock_session();
         return jb.ovf ? -1 : 0;
     }
@@ -124,12 +128,18 @@ int gnubg_best_move_turbo(const char *pos_id, int d1, int d2,
     } else {
         unsigned int cands[16][2][25];
         for (int i = 0; i < k; ++i) PositionFromKeySwapped(cands[i], &ml.amMoves[i].key);
-        TurboRolloutConfig cfg = {threads, trials, 8, 0, 0ULL, budget, 16};
         used_threads = threads;
-        if (turbo_rollout_eval(cands, k, s->turn ^ 1, s->match_len, s->score,
-                               cube, cube_owner, s->jacoby, s->crawford, &cfg, res) != 0) {
-            g_free(ml.amMoves); gnubg_internal_unlock_session(); return -1;
+        int rc = 0;
+        if (exact_mode) {
+            TurboExactConfig ecfg = {threads, exact_depth, 0, budget, 16};
+            rc = turbo_exact_eval(cands, k, s->turn ^ 1, s->match_len, s->score,
+                                  cube, cube_owner, s->jacoby, s->crawford, &ecfg, res);
+        } else {
+            TurboRolloutConfig rcfg = {threads, trials, 8, 0, 0ULL, budget, 16};
+            rc = turbo_rollout_eval(cands, k, s->turn ^ 1, s->match_len, s->score,
+                                    cube, cube_owner, s->jacoby, s->crawford, &rcfg, res);
         }
+        if (rc != 0) { g_free(ml.amMoves); gnubg_internal_unlock_session(); return -1; }
     }
 
     int order[16];
@@ -147,8 +157,8 @@ int gnubg_best_move_turbo(const char *pos_id, int d1, int d2,
     int best = order[0];
     double bd = (res[best].trials_done > 0) ? (double)res[best].trials_done : 1.0;
     int64_t elapsed = now_ms() - t0;
-    tput(&jb, "{\"turn\":%d,\"count\":%u,\"top_k\":%d,\"trials\":%d,\"threads\":%d,\"elapsed_ms\":%lld,\"move\":",
-         s->turn, ml.cMoves, k, trials, used_threads, (long long)elapsed);
+    tput(&jb, "{\"turn\":%d,\"mode\":\"%s\",\"depth\":%d,\"count\":%u,\"top_k\":%d,\"trials\":%d,\"threads\":%d,\"elapsed_ms\":%lld,\"move\":",
+         s->turn, exact_mode ? "exact" : "rollout", exact_depth, ml.cMoves, k, trials, used_threads, (long long)elapsed);
     tput_move8(&jb, &ml.amMoves[best]);
     tput(&jb, ",\"mean_eq\":%.6f,\"std_err\":%.6f,\"wins\":%.6f,\"gammons\":%.6f,\"backgammons\":%.6f,"
               "\"trials_done\":%d,\"candidates\":[",

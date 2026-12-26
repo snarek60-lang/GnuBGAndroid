@@ -25,7 +25,8 @@
     var eq = ev.mean_eq !== undefined ? ev.mean_eq : (ev.cubeful_equity !== undefined ? ev.cubeful_equity : (ev.equity !== undefined ? ev.equity : ev.cubeless_equity));
     var win = Number(ev.wins !== undefined ? ev.wins : ev.win) || 0, winW = ev.turn === 0 ? win : (1 - win);
     $("eval-fill").style.height = Math.max(2, Math.min(98, winW * 100)).toFixed(1) + "%";
-    $("eval-eq").textContent = "Eq(" + (ev.turn === 0 ? "Б" : "Ч") + "): " + fmtEq(eq) + (ev.trials_done ? (" · " + ev.trials_done + "T") : "");
+    var tag = ev.mode === "exact" ? (" · " + (ev.depth || 2) + "p") : (ev.trials_done ? (" · " + ev.trials_done + "T") : "");
+    $("eval-eq").textContent = "Eq(" + (ev.turn === 0 ? "Б" : "Ч") + "): " + fmtEq(eq) + tag;
     var g = ev.gammons !== undefined ? ev.gammons : ev.win_gammon;
     var bg = ev.backgammons !== undefined ? ev.backgammons : ev.win_bg;
     $("eval-probs").textContent = "Поб: " + pct(win) + " | Марс: " + pct(g) + " | Кокс: " + pct(bg);

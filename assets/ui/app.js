@@ -81,8 +81,15 @@
   }
 
   async function queryBestMove(isHint) {
-    if ((isHint || isTurbo()) && typeof bridge.bestMoveTurbo === "function") return bridge.bestMoveTurbo(5, 128, 1200);
-    return bridge.bestMove(isTurbo() ? 2 : getPly());
+    var mode = selPly.value;
+    if (typeof bridge.bestMoveTurbo === "function") {
+      if (isHint) return bridge.bestMoveTurbo(5, -2, 4000);
+      if (mode === "exact3") return bridge.bestMoveTurbo(3, -3, 12000);
+      if (mode === "exact2") return bridge.bestMoveTurbo(5, -2, 4000);
+      if (mode === "exact1") return bridge.bestMoveTurbo(5, -1, 2000);
+      if (mode === "turbo") return bridge.bestMoveTurbo(5, 128, 1200);
+    }
+    return bridge.bestMove(mode === "exact3" ? 3 : (mode === "exact1" ? 1 : (isTurbo() ? 2 : getPly())));
   }
 
   async function runAiTurn(myGen) {
@@ -92,7 +99,8 @@
       await bridge.rollDice(0, 0); if (myGen !== gen) return;
       state = await bridge.getState(); if (myGen !== gen) return;
       sfx("roll"); if (!(await anim.animateDice(state.dice, state.turn, render)) || myGen !== gen) return;
-      setStatus("ИИ думает (" + (isTurbo() ? "Turbo 6T" : (getPly() + "-ply")) + ")..."); render();
+      var lbl = selPly.options[selPly.selectedIndex].text;
+      setStatus("ИИ думает (" + lbl + ")..."); render();
       var best = await queryBestMove(false); if (myGen !== gen) return;
       panel.updateEval(best);
       elAiLog.textContent = "ИИ: " + turnApi.formatMove(best ? best.move : null) + (best && best.elapsed_ms ? (" · " + best.elapsed_ms + "ms") : "");
@@ -136,7 +144,7 @@
 
   async function onHint() {
     if (busy || !ready || !state || state.game_over || state.dice[0] < 1 || isAiTurn()) return;
-    var myGen = gen; busy = true; setStatus("Анализ (Turbo 6T)..."); render();
+    var myGen = gen; busy = true; setStatus("Анализ (2-ply 6T Exact)..."); render();
     try {
       var res = await queryBestMove(true); if (myGen !== gen) return;
       panel.updateEval(res); lastAnalysis = res;

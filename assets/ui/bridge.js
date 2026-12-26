@@ -91,8 +91,8 @@
     },
     bestMoveTurbo: function (topK, numTrials, timeBudgetMs, posId, d1, d2) {
       var k = topK || 5;
-      var tr = numTrials || 256;
-      var budget = (timeBudgetMs === undefined || timeBudgetMs === null) ? 1500 : timeBudgetMs;
+      var tr = (numTrials === undefined || numTrials === null) ? -2 : numTrials;
+      var budget = (timeBudgetMs === undefined || timeBudgetMs === null) ? 3000 : timeBudgetMs;
       var pid = posId || "";
       var a = d1 || 0, b = d2 || 0;
       return invoke("bestMoveTurbo", function (n, id) {
